@@ -40,6 +40,7 @@ export class MagicHillScene extends Phaser.Scene {
   private challengesSolved: number = 0;
   private hatCollected: boolean = false;
   private cinematicActive: boolean = false;
+  private lastActivatedCheckpoint: string | null = null;
 
   // HUD
   private energyBar!: Phaser.GameObjects.Graphics;
@@ -65,6 +66,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.challengesSolved = 0;
     this.hatCollected = false;
     this.cinematicActive = false;
+    this.lastActivatedCheckpoint = null;
 
     this.createBackground();
     this.loadLevel();
@@ -395,21 +397,131 @@ export class MagicHillScene extends Phaser.Scene {
   }
 
   private handlePlayerDeath(): void {
-    this.showNotification('System failure! Respawning...', '#ff4444');
-    this.time.delayedCall(1200, () => {
-      this.player.isDead = false;
-      this.player.hp = this.player.maxHP;
-      this.player.energy = 50;
-      this.respawnAtCheckpoint();
+    if (this.cinematicActive) return; // Don't show death during cinematic
+    this.cinematicActive = true; // Block input
+    this.player.sprite.setVelocity(0, 0);
+
+    // Brief delay before showing death screen
+    this.time.delayedCall(600, () => {
+      this.showDeathScreen();
     });
+  }
+
+  /**
+   * Game Over screen with empty stars and retry/quit options.
+   */
+  private showDeathScreen(): void {
+    const { width, height } = this.cameras.main;
+
+    // Full overlay
+    const overlay = this.add.graphics();
+    overlay.setScrollFactor(0).setDepth(400);
+    overlay.fillStyle(0x0a0010, 0.88);
+    overlay.fillRect(0, 0, width, height);
+
+    // Vignette effect
+    overlay.fillStyle(0x000000, 0.4);
+    overlay.fillRect(0, 0, width, 80);
+    overlay.fillRect(0, height - 80, width, 80);
+
+    // "SYSTEM FAILURE" title
+    const titleText = this.add.text(width / 2, height / 2 - 100, 'SYSTEM FAILURE', {
+      fontFamily: 'monospace', fontSize: '24px', color: '#ff3333',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+    // Flicker effect on title
+    this.tweens.add({
+      targets: titleText,
+      alpha: { from: 1, to: 0.4 },
+      duration: 300,
+      yoyo: true,
+      repeat: 2,
+    });
+
+    // Subtitle
+    this.add.text(width / 2, height / 2 - 70, 'Phy-P1 critical damage — mission failed', {
+      fontFamily: 'monospace', fontSize: '10px', color: '#aa4444',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+    // Empty stars (what you didn't achieve)
+    const starY = height / 2 - 30;
+    for (let i = 0; i < 5; i++) {
+      const starX = width / 2 - 60 + i * 30;
+      this.add.text(starX, starY, '☆', {
+        fontFamily: 'monospace', fontSize: '22px', color: '#333355',
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+    }
+
+    // Stats
+    this.add.text(width / 2, height / 2 + 20, [
+      `Challenges Solved: ${this.challengesSolved}/3`,
+      `Checkpoints Reached: ${this.lastActivatedCheckpoint ? '✓' : '—'}`,
+    ].join('\n'), {
+      fontFamily: 'monospace', fontSize: '10px', color: '#888899',
+      align: 'center', lineSpacing: 4,
+    }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(401);
+
+    // Options
+    const retryText = this.add.text(width / 2, height / 2 + 80, '[R]  Retry Mission', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#ffaa00',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+    const quitText = this.add.text(width / 2, height / 2 + 110, '[Q]  Quit to Menu', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#888899',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+    // Blink on retry
+    this.tweens.add({
+      targets: retryText,
+      alpha: { from: 1, to: 0.5 },
+      duration: 800,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    // Input handlers for death screen
+    const handleDeathInput = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'r') {
+        this.input.keyboard?.off('keydown', handleDeathInput);
+        this.cleanupAndRestart();
+      } else if (event.key.toLowerCase() === 'q') {
+        this.input.keyboard?.off('keydown', handleDeathInput);
+        this.cleanupAndQuit();
+      }
+    };
+
+    // Delay input so player doesn't accidentally press immediately
+    this.time.delayedCall(800, () => {
+      this.input.keyboard?.on('keydown', handleDeathInput);
+    });
+
+    // Suppress unused var warnings
+    void quitText;
+  }
+
+  private cleanupAndRestart(): void {
+    EventBus.off(GameEvents.SOLUTION_VALID, this.onSolutionValid, this);
+    EventBus.off(GameEvents.SOLUTION_FAILED, this.onSolutionFailed, this);
+    EventBus.off(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
+    SaveManager.stopAutoSave();
+    this.scene.restart();
+  }
+
+  private cleanupAndQuit(): void {
+    EventBus.off(GameEvents.SOLUTION_VALID, this.onSolutionValid, this);
+    EventBus.off(GameEvents.SOLUTION_FAILED, this.onSolutionFailed, this);
+    EventBus.off(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
+    SaveManager.stopAutoSave();
+    this.scene.start('BootScene');
   }
 
   private handleCheckpoint(checkpoint: { activate: () => void; activated: boolean; id: string }): void {
     if (!checkpoint.activated) {
       checkpoint.activate();
+      this.lastActivatedCheckpoint = checkpoint.id;
       this.player.setEmotion(EmotionalState.Success, 1000);
       SaveManager.setCheckpoint('magic_hill', checkpoint.id);
-      this.showNotification('Checkpoint reached', '#00ff88');
+      this.showNotification('Checkpoint activated', '#00ff88');
     }
   }
 
@@ -492,26 +604,6 @@ export class MagicHillScene extends Phaser.Scene {
       }
       break;
     }
-  }
-
-  private respawnAtCheckpoint(): void {
-    const lastCheckpoint = SaveManager.getCheckpoint('magic_hill');
-    const spawn = MAGIC_HILL_LEVEL.playerSpawn;
-
-    let respawnX = spawn.x;
-    let respawnY = spawn.y;
-
-    if (lastCheckpoint) {
-      const cpConfig = MAGIC_HILL_LEVEL.checkpoints?.find(c => c.id === lastCheckpoint);
-      if (cpConfig) {
-        respawnX = cpConfig.x;
-        respawnY = cpConfig.y - 40;
-      }
-    }
-
-    this.player.sprite.setPosition(respawnX, respawnY);
-    this.player.sprite.setVelocity(0, 0);
-    this.player.restoreEnergy(50);
   }
 
   /**
