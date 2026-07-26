@@ -80,9 +80,9 @@ export class TerminalUI {
 
     const { width, height } = scene.cameras.main;
     this.panelW = width;
-    this.panelH = Math.floor(height / 3);
+    this.panelH = Math.floor(height * 0.22); // Compact: ~22% of screen
     this.panelY = height - this.panelH;
-    this.responseH = Math.floor(this.panelH * 0.6);
+    this.responseH = Math.floor(this.panelH * 0.55);
     this.inputH = this.panelH - this.responseH;
 
     this.createTerminal();
@@ -145,43 +145,43 @@ export class TerminalUI {
     this.container.add(this.bgGraphics);
 
     // ── RESPONSE AREA (top portion) ──
-    this.responseLabel = this.scene.add.text(14, 6, ' OUTPUT ', {
-      fontFamily: 'monospace', fontSize: '9px', color: '#00ff88',
-      backgroundColor: '#0a0a1e',
+    this.responseLabel = this.scene.add.text(14, 4, ' OUTPUT ', {
+      fontFamily: 'monospace', fontSize: '8px', color: '#00ff88',
+      backgroundColor: '#080814',
     });
     this.container.add(this.responseLabel);
 
-    this.objectiveText = this.scene.add.text(14, 22, '', {
-      fontFamily: 'monospace', fontSize: '10px', color: '#88aacc',
+    this.objectiveText = this.scene.add.text(14, 16, '', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#88aacc',
       wordWrap: { width: w - 28 },
     });
     this.container.add(this.objectiveText);
 
-    this.feedbackText = this.scene.add.text(14, 52, '', {
-      fontFamily: 'monospace', fontSize: '10px', color: '#ffffff',
-      wordWrap: { width: w * 0.62 },
+    this.feedbackText = this.scene.add.text(14, 36, '', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#ffffff',
+      wordWrap: { width: w * 0.6 },
     });
     this.container.add(this.feedbackText);
 
-    this.scoreText = this.scene.add.text(w - 14, 52, '', {
-      fontFamily: 'monospace', fontSize: '9px', color: '#ffaa00',
+    this.scoreText = this.scene.add.text(w - 14, 36, '', {
+      fontFamily: 'monospace', fontSize: '8px', color: '#ffaa00',
       align: 'right',
     }).setOrigin(1, 0);
     this.container.add(this.scoreText);
 
     // ── INPUT AREA (bottom portion) ──
     this.inputLabel = this.scene.add.text(14, this.responseH - 2, ' INPUT ', {
-      fontFamily: 'monospace', fontSize: '9px', color: '#4488ff',
-      backgroundColor: '#0a0a1e',
+      fontFamily: 'monospace', fontSize: '8px', color: '#4488ff',
+      backgroundColor: '#080814',
     });
     this.container.add(this.inputLabel);
 
-    this.inputText = this.scene.add.text(14, this.responseH + 16, '> ', {
-      fontFamily: 'monospace', fontSize: '14px', color: '#00ff88',
+    this.inputText = this.scene.add.text(14, this.responseH + 10, '> ', {
+      fontFamily: 'monospace', fontSize: '13px', color: '#00ff88',
     });
     this.container.add(this.inputText);
 
-    this.controlsText = this.scene.add.text(w - 14, this.panelH - 8, '[Enter] Submit  |  [Tab] Close', {
+    this.controlsText = this.scene.add.text(w - 14, this.panelH - 4, '[Enter] Submit  |  [Tab] Close', {
       fontFamily: 'monospace', fontSize: '8px', color: '#444466',
     }).setOrigin(1, 1);
     this.container.add(this.controlsText);
@@ -197,32 +197,31 @@ export class TerminalUI {
   private drawTerminalBg(): void {
     const g = this.bgGraphics;
     const w = this.panelW;
-    const h = this.panelH;
     g.clear();
 
     // Main background
     g.fillStyle(0x080814, 0.94);
-    g.fillRect(0, 0, w, h);
+    g.fillRect(0, 0, w, this.panelH);
 
     // Top glow line
     g.lineStyle(2, 0x00ff88, 0.4);
     g.lineBetween(0, 1, w, 1);
 
     // Response area border
-    g.lineStyle(1, 0x1a3a2a, 0.5);
-    g.strokeRect(8, 14, w - 16, this.responseH - 18);
+    g.lineStyle(1, 0x1a3a2a, 0.4);
+    g.strokeRect(8, 12, w - 16, this.responseH - 16);
 
     // Separator between response and input
-    g.lineStyle(1, 0x4488ff, 0.3);
+    g.lineStyle(1, 0x4488ff, 0.25);
     g.lineBetween(8, this.responseH + 2, w - 8, this.responseH + 2);
 
     // Input area border
-    g.lineStyle(1, 0x1a2a3a, 0.5);
-    g.strokeRect(8, this.responseH + 8, w - 16, this.inputH - 16);
+    g.lineStyle(1, 0x1a2a3a, 0.4);
+    g.strokeRect(8, this.responseH + 4, w - 16, this.inputH - 10);
 
-    // Scan lines (response area only)
-    g.lineStyle(1, 0x001a11, 0.08);
-    for (let y = 16; y < this.responseH - 4; y += 3) {
+    // Scan lines (response area only, subtle)
+    g.lineStyle(1, 0x001a11, 0.06);
+    for (let y = 14; y < this.responseH - 4; y += 3) {
       g.lineBetween(12, y, w - 12, y);
     }
   }
