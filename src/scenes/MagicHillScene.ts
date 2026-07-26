@@ -91,6 +91,13 @@ export class MagicHillScene extends Phaser.Scene {
       this.handlePlayerInput();
     }
     this.player.update();
+
+    // Check if fall damage killed the player
+    if (this.player.isDead) {
+      this.handlePlayerDeath();
+      return;
+    }
+
     this.updateWorldObjects();
     this.terminalUI.update();
     this.trajectoryRenderer.update();
@@ -186,6 +193,83 @@ export class MagicHillScene extends Phaser.Scene {
 
   private loadLevel(): void {
     this.level = this.levelLoader.load(MAGIC_HILL_LEVEL);
+    this.createPlatformDepth();
+    this.createDeathBox();
+  }
+
+  /**
+   * Creates dark depth columns below platforms (visual rock/earth fill).
+   * Gives platforms a sense of weight and grounding.
+   */
+  private createPlatformDepth(): void {
+    const { worldHeight } = MAGIC_HILL_LEVEL;
+    const depthGraphics = this.add.graphics();
+    depthGraphics.setDepth(1); // Behind platforms
+
+    for (const pConfig of MAGIC_HILL_LEVEL.platforms) {
+      if (pConfig.type === 'moving') continue; // No depth for moving platforms
+
+      const px = pConfig.x;
+      const py = pConfig.y;
+      const pw = pConfig.width * 32;
+      const depth = worldHeight - py; // Height of column below platform
+
+      if (depth < 40) continue; // Skip very short ones
+
+      // Main column body (gradient from dark to darker)
+      for (let row = 0; row < depth; row += 4) {
+        const shade = Math.max(0, 0.3 - (row / depth) * 0.25);
+        const colorVal = Math.floor(20 + (row / depth) * 10);
+        depthGraphics.fillStyle(
+          Phaser.Display.Color.GetColor(colorVal, colorVal, colorVal + 10),
+          shade
+        );
+        depthGraphics.fillRect(px, py + 16 + row, pw, 4);
+      }
+
+      // Rock texture lines (subtle horizontal cracks)
+      depthGraphics.lineStyle(1, 0x1a1a2a, 0.2);
+      for (let row = 32; row < depth; row += Phaser.Math.Between(24, 48)) {
+        const indent = Phaser.Math.Between(2, 8);
+        depthGraphics.lineBetween(
+          px + indent, py + 16 + row,
+          px + pw - indent, py + 16 + row
+        );
+      }
+
+      // Left edge shadow
+      depthGraphics.fillStyle(0x000000, 0.3);
+      depthGraphics.fillRect(px, py + 16, 3, Math.min(depth, 200));
+
+      // Right edge shadow
+      depthGraphics.fillStyle(0x000000, 0.2);
+      depthGraphics.fillRect(px + pw - 3, py + 16, 3, Math.min(depth, 200));
+    }
+  }
+
+  /**
+   * Creates an invisible deathbox at the bottom of the world.
+   * If the player falls below all platforms, they die.
+   */
+  private createDeathBox(): void {
+    const { worldWidth, worldHeight } = MAGIC_HILL_LEVEL;
+    const deathZone = this.add.zone(worldWidth / 2, worldHeight + 20, worldWidth, 40);
+    this.physics.add.existing(deathZone, true);
+    this.physics.add.overlap(this.player.sprite, deathZone, () => {
+      if (!this.player.isDead) {
+        this.player.isDead = true;
+        this.player.takeDamage(this.player.maxHP); // Instant death
+        this.handlePlayerDeath();
+      }
+    });
+
+    // Visual: dark fade at the bottom
+    const fadeGraphics = this.add.graphics();
+    fadeGraphics.setDepth(0);
+    fadeGraphics.fillStyle(0x000000, 0.8);
+    fadeGraphics.fillRect(0, worldHeight - 40, worldWidth, 60);
+    fadeGraphics.fillStyle(0x000000, 0.4);
+    fadeGraphics.fillRect(0, worldHeight - 80, worldWidth, 40);
   }
 
   private createPlayer(): void {
@@ -222,7 +306,7 @@ export class MagicHillScene extends Phaser.Scene {
 
     for (const obstacle of this.level.obstacles) {
       this.physics.add.overlap(this.player.sprite, obstacle.zone, () => {
-        this.handleObstacleContact(obstacle.config.damage ?? 5);
+        this.handleObstacleContact(obstacle.config.damage ?? 5, obstacle.config.type);
       });
     }
 
@@ -290,13 +374,34 @@ export class MagicHillScene extends Phaser.Scene {
     }
   }
 
-  private handleObstacleContact(damage: number): void {
-    this.player.consumeEnergy(damage * this.game.loop.delta * 0.001);
-    if (this.player.energy <= 0) {
-      this.player.setEmotion(EmotionalState.Danger, 2000);
-      this.showNotification('Energy depleted! Returning to checkpoint...', '#ff4444');
-      this.time.delayedCall(1500, () => this.respawnAtCheckpoint());
+  private handleObstacleContact(damage: number, type?: string): void {
+    if (type === 'spike') {
+      // Spikes deal direct HP damage (one hit per contact, cooldown via emotion state)
+      if (this.player.emotionalState !== EmotionalState.Danger) {
+        const died = this.player.takeDamage(Math.ceil(damage / 5));
+        if (died) {
+          this.handlePlayerDeath();
+        }
+      }
+    } else {
+      // Energy drain obstacles
+      this.player.consumeEnergy(damage * this.game.loop.delta * 0.001);
     }
+
+    // Check death from fall damage too
+    if (this.player.isDead) {
+      this.handlePlayerDeath();
+    }
+  }
+
+  private handlePlayerDeath(): void {
+    this.showNotification('System failure! Respawning...', '#ff4444');
+    this.time.delayedCall(1200, () => {
+      this.player.isDead = false;
+      this.player.hp = this.player.maxHP;
+      this.player.energy = 50;
+      this.respawnAtCheckpoint();
+    });
   }
 
   private handleCheckpoint(checkpoint: { activate: () => void; activated: boolean; id: string }): void {
@@ -618,7 +723,7 @@ export class MagicHillScene extends Phaser.Scene {
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
 
     // State text
-    this.stateText = this.add.text(16, 72, '', {
+    this.stateText = this.add.text(16, 78, '', {
       fontFamily: 'monospace', fontSize: '9px', color: '#888899',
     }).setScrollFactor(0).setDepth(100);
 
@@ -631,23 +736,48 @@ export class MagicHillScene extends Phaser.Scene {
   }
 
   private updateHUD(): void {
-    // Energy bar
     this.energyBar.clear();
-    const barX = 16, barY = 52, barW = 120, barH = 10;
-    this.energyBar.fillStyle(0x222233, 0.8);
-    this.energyBar.fillRect(barX, barY, barW, barH);
 
+    // ── HP BAR (10 blocks) ──
+    const hpX = 16, hpY = 50;
+    const blockW = 11, blockH = 10, blockGap = 2;
+    const totalBlocks = this.player.maxHP;
+    const filledBlocks = this.player.hp;
+
+    for (let i = 0; i < totalBlocks; i++) {
+      const bx = hpX + i * (blockW + blockGap);
+      if (i < filledBlocks) {
+        // Filled block — color changes by HP level
+        const hpColor = filledBlocks > 6 ? 0x00ff66 : filledBlocks > 3 ? 0xffaa00 : 0xff3333;
+        this.energyBar.fillStyle(hpColor, 0.9);
+        this.energyBar.fillRect(bx, hpY, blockW, blockH);
+      } else {
+        // Empty block
+        this.energyBar.fillStyle(0x222233, 0.6);
+        this.energyBar.fillRect(bx, hpY, blockW, blockH);
+      }
+      this.energyBar.lineStyle(1, 0x3a3a5a, 0.5);
+      this.energyBar.strokeRect(bx, hpY, blockW, blockH);
+    }
+
+    // HP label
+    this.energyBar.fillStyle(0xffffff, 0.5);
+    // Small indicator next to bar via text (handled by stateText below)
+
+    // ── ENERGY BAR (below HP) ──
+    const eX = 16, eY = 66, eW = 100, eH = 6;
+    this.energyBar.fillStyle(0x222233, 0.6);
+    this.energyBar.fillRect(eX, eY, eW, eH);
     const pct = this.player.getEnergyPercent();
-    const color = pct > 0.5 ? 0x00ff88 : pct > 0.25 ? 0xffaa00 : 0xff3333;
-    this.energyBar.fillStyle(color, 1);
-    this.energyBar.fillRect(barX + 1, barY + 1, (barW - 2) * pct, barH - 2);
-    this.energyBar.lineStyle(1, 0x4a4a6a, 1);
-    this.energyBar.strokeRect(barX, barY, barW, barH);
+    this.energyBar.fillStyle(0x4488ff, 0.8);
+    this.energyBar.fillRect(eX, eY, eW * pct, eH);
+    this.energyBar.lineStyle(1, 0x3a3a5a, 0.4);
+    this.energyBar.strokeRect(eX, eY, eW, eH);
 
     // Challenge counter
     this.challengeCounter.setText(`Challenges: ${this.challengesSolved}/3`);
 
     // State text
-    this.stateText.setText(`Energy: ${Math.round(this.player.energy)} | ${this.player.emotionalState}`);
+    this.stateText.setText(`HP: ${this.player.hp}/${this.player.maxHP} | Energy: ${Math.round(this.player.energy)}`);
   }
 }

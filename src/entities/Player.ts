@@ -33,6 +33,9 @@ export interface PlayerConfig {
   drag: number;
   bounce: number;
   maxEnergy: number;
+  maxHP: number;
+  fallDamageThreshold: number; // Minimum fall speed to take damage
+  fallDamageMultiplier: number; // Damage = (speed - threshold) * multiplier
 }
 
 const DEFAULT_CONFIG: PlayerConfig = {
@@ -41,6 +44,9 @@ const DEFAULT_CONFIG: PlayerConfig = {
   drag: 800,
   bounce: 0.05,
   maxEnergy: 100,
+  maxHP: 10,
+  fallDamageThreshold: 500, // Must fall faster than this to take damage
+  fallDamageMultiplier: 0.012, // ~1HP per 83px/s over threshold
 };
 
 /**
@@ -82,6 +88,13 @@ export class Player {
   public emotionalState: EmotionalState = EmotionalState.Normal;
   public movementState: MovementState = MovementState.Idle;
   public energy: number;
+  public hp: number;
+  public maxHP: number;
+  public isDead: boolean = false;
+
+  // Fall damage tracking
+  private wasInAir: boolean = false;
+  private peakFallSpeed: number = 0;
 
   private scene: Phaser.Scene;
   private config: PlayerConfig;
@@ -95,6 +108,8 @@ export class Player {
     this.scene = scene;
     this.config = { ...DEFAULT_CONFIG, ...config };
     this.energy = this.config.maxEnergy;
+    this.hp = this.config.maxHP;
+    this.maxHP = this.config.maxHP;
 
     // Create the physics sprite (uses loaded spritesheet)
     this.sprite = scene.physics.add.sprite(x, y, 'phyp1_idle');
@@ -127,6 +142,7 @@ export class Player {
    */
   update(): void {
     this.updateMovementState();
+    this.checkFallDamage();
     this.updateVisuals();
     this.updateIdleAnimation();
   }
@@ -210,6 +226,38 @@ export class Player {
   }
 
   /**
+   * Take HP damage. Returns true if player dies.
+   */
+  takeDamage(amount: number): boolean {
+    if (this.isDead) return true;
+    this.hp = Math.max(0, this.hp - amount);
+    this.setEmotion(EmotionalState.Danger, 1000);
+
+    // Camera shake on damage
+    this.scene.cameras.main.shake(150, 0.005 * amount);
+
+    if (this.hp <= 0) {
+      this.isDead = true;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Heal HP (capped at max).
+   */
+  heal(amount: number): void {
+    this.hp = Math.min(this.maxHP, this.hp + amount);
+  }
+
+  /**
+   * Get HP as fraction (0-1).
+   */
+  getHPPercent(): number {
+    return this.hp / this.maxHP;
+  }
+
+  /**
    * Get current energy percentage (0-1).
    */
   getEnergyPercent(): number {
@@ -278,6 +326,34 @@ export class Player {
     this.symbolText.setPosition(x, y - 24);
     this.symbolText.setText(symbol);
     this.symbolText.setColor(`#${color.toString(16).padStart(6, '0')}`);
+  }
+
+  /**
+   * Detect fall damage when landing after high-speed descent.
+   */
+  private checkFallDamage(): void {
+    const body = this.sprite.body as Phaser.Physics.Arcade.Body;
+    const onGround = body.blocked.down || body.touching.down;
+
+    if (!onGround) {
+      this.wasInAir = true;
+      // Track peak downward speed
+      if (body.velocity.y > this.peakFallSpeed) {
+        this.peakFallSpeed = body.velocity.y;
+      }
+    } else if (this.wasInAir) {
+      // Just landed — check if fall was hard enough
+      if (this.peakFallSpeed > this.config.fallDamageThreshold) {
+        const damage = Math.round(
+          (this.peakFallSpeed - this.config.fallDamageThreshold) * this.config.fallDamageMultiplier
+        );
+        if (damage > 0) {
+          this.takeDamage(damage);
+        }
+      }
+      this.wasInAir = false;
+      this.peakFallSpeed = 0;
+    }
   }
 
   /**
