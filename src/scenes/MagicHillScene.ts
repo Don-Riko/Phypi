@@ -69,6 +69,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.createBackground();
     this.loadLevel();
     this.createPlayer();
+    this.createDeathBox();
     this.setupCamera();
     this.setupInput();
     this.setupCollisions();
@@ -194,7 +195,6 @@ export class MagicHillScene extends Phaser.Scene {
   private loadLevel(): void {
     this.level = this.levelLoader.load(MAGIC_HILL_LEVEL);
     this.createPlatformDepth();
-    this.createDeathBox();
   }
 
   /**

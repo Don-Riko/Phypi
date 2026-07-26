@@ -1,11 +1,10 @@
 import Phaser from 'phaser';
 
 /**
- * PreloadScene - Handles loading of all game assets before gameplay begins.
- * Loads real pixel art PNG sprites from assets/sprites/.
+ * PreloadScene - Loads game assets and transitions to gameplay.
  *
- * Handles re-entry gracefully: if assets are already cached,
- * skips loading and transitions immediately.
+ * Handles both first-load and re-entry gracefully.
+ * If assets are already cached, transitions immediately.
  */
 export class PreloadScene extends Phaser.Scene {
   private nextScene: string = 'MagicHillScene';
@@ -19,30 +18,35 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // If assets are already loaded (re-entry), skip loading entirely
-    if (this.textures.exists('phyp1_idle')) {
+    // Skip loading if assets already cached (re-entry from menu)
+    if (this.textures.exists('platform')) {
       return;
     }
 
+    this.showLoadingUI();
+    this.loadAllAssets();
+  }
+
+  create(): void {
+    this.ensureAnimations();
+    this.scene.start(this.nextScene);
+  }
+
+  private showLoadingUI(): void {
     const { width, height } = this.cameras.main;
 
-    // Loading UI
     const progressBox = this.add.graphics();
     progressBox.fillStyle(0x222222, 0.8);
     progressBox.fillRect(width / 2 - 160, height / 2 - 25, 320, 50);
 
     const progressBar = this.add.graphics();
 
-    const loadingText = this.add.text(width / 2, height / 2 - 50, 'Loading assets...', {
-      fontFamily: 'monospace',
-      fontSize: '14px',
-      color: '#ffffff',
+    this.add.text(width / 2, height / 2 - 50, 'Loading assets...', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#ffffff',
     }).setOrigin(0.5);
 
     const percentText = this.add.text(width / 2, height / 2, '0%', {
-      fontFamily: 'monospace',
-      fontSize: '14px',
-      color: '#00ff88',
+      fontFamily: 'monospace', fontSize: '14px', color: '#00ff88',
     }).setOrigin(0.5);
 
     this.load.on('progress', (value: number) => {
@@ -51,15 +55,10 @@ export class PreloadScene extends Phaser.Scene {
       progressBar.fillRect(width / 2 - 150, height / 2 - 15, 300 * value, 30);
       percentText.setText(`${Math.round(value * 100)}%`);
     });
+  }
 
-    this.load.on('complete', () => {
-      progressBar.destroy();
-      progressBox.destroy();
-      loadingText.destroy();
-      percentText.destroy();
-    });
-
-    // === Load Player Sprites ===
+  private loadAllAssets(): void {
+    // Player sprites
     this.load.spritesheet('phyp1_idle', '/assets/sprites/player/phyp1_idle.png', {
       frameWidth: 32, frameHeight: 32,
     });
@@ -74,35 +73,26 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('phyp1_success', '/assets/sprites/player/phyp1_success.png');
     this.load.image('phyp1_processing', '/assets/sprites/player/phyp1_processing.png');
 
-    // === Load World Tiles ===
+    // World tiles
     this.load.image('platform', '/assets/sprites/world/platform.png');
     this.load.image('ground', '/assets/sprites/world/ground.png');
     this.load.image('magic_platform', '/assets/sprites/world/magic_platform.png');
     this.load.image('spike', '/assets/sprites/world/spike.png');
 
-    // === Load Objects ===
+    // Objects
     this.load.image('terminal', '/assets/sprites/objects/terminal.png');
     this.load.image('energy_orb', '/assets/sprites/objects/energy_orb.png');
     this.load.image('magic_hat', '/assets/sprites/objects/magic_hat.png');
     this.load.image('checkpoint', '/assets/sprites/objects/checkpoint.png');
     this.load.image('checkpoint_active', '/assets/sprites/objects/checkpoint_active.png');
 
-    // === Load UI Sprites ===
+    // UI
     this.load.image('star_filled', '/assets/sprites/ui/star_filled.png');
     this.load.image('star_empty', '/assets/sprites/ui/star_empty.png');
     this.load.image('energy_icon', '/assets/sprites/ui/energy_icon.png');
   }
 
-  create(): void {
-    this.createAnimations();
-    this.scene.start(this.nextScene);
-  }
-
-  /**
-   * Define player animations (safe to call multiple times).
-   */
-  private createAnimations(): void {
-    // Only create if they don't exist yet (animations are global)
+  private ensureAnimations(): void {
     if (this.anims.exists('player_idle')) return;
 
     this.anims.create({
