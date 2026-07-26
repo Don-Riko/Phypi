@@ -7,6 +7,7 @@ import { TerminalUI } from '../ui/TerminalUI';
 import { TrajectoryRenderer } from '../ui/TrajectoryRenderer';
 import { PauseMenu } from '../ui/PauseMenu';
 import { DialogueBox, DialogueMessage } from '../ui/DialogueBox';
+import { playEscapeCinematic } from './EscapeCinematic';
 import { ChallengeContext } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
 import { SaveManager, CheckpointSaveState } from '../systems/SaveManager';
@@ -1124,9 +1125,7 @@ export class MagicHillScene extends Phaser.Scene {
   }
 
   /**
-   * End-of-level cinematic: Wizard appears from left, robot startles and drops hat,
-   * hat falls back enchanting the robot, wizard threatens, robot escapes to cliff,
-   * calls drone, flies into cave.
+   * End-of-level escape cinematic (delegated to EscapeCinematic module).
    */
   private startEscapeCinematic(): void {
     EventBus.off(GameEvents.SOLUTION_VALID, this.onSolutionValid, this);
@@ -1134,14 +1133,16 @@ export class MagicHillScene extends Phaser.Scene {
     EventBus.off(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
     SaveManager.stopAutoSave();
     this.cinematicActive = true;
-
-    const { width, height } = this.cameras.main;
     this.cameras.main.fadeIn(500);
     this.cameras.main.stopFollow();
 
-    const groundY = height / 2 + 100;
+    playEscapeCinematic(this, () => {
+      this.scene.start('BootScene');
+    });
+  }
 
-    // ── Backdrop ──
+  /**
+   * Show a notification message on screen.
     const bg = this.add.graphics().setScrollFactor(0).setDepth(500);
     bg.fillStyle(0x0a0a1e, 1);
     bg.fillRect(0, 0, width, height);
@@ -1372,35 +1373,6 @@ export class MagicHillScene extends Phaser.Scene {
           });
         },
       });
-    });
-  }
-
-  /**
-   * Pulsing golden enchantment aura around the robot.
-   */
-  private startEnchantmentAura(
-    auraGfx: Phaser.GameObjects.Graphics,
-    pos: { x: number; y: number }
-  ): void {
-    this.tweens.addCounter({
-      from: 0, to: 1, duration: 800, yoyo: true, repeat: 3,
-      onUpdate: (tween) => {
-        const v = tween.getValue();
-        auraGfx.clear();
-        // Outer golden glow
-        auraGfx.fillStyle(0xffcc00, 0.15 + v * 0.2);
-        auraGfx.fillCircle(pos.x, pos.y - 10, 30 + v * 12);
-        // Inner bright glow
-        auraGfx.fillStyle(0xffdd44, 0.2 + v * 0.15);
-        auraGfx.fillCircle(pos.x, pos.y - 10, 18 + v * 6);
-        // Sparkles
-        auraGfx.fillStyle(0xffffff, v * 0.8);
-        auraGfx.fillCircle(pos.x - 20 + v * 8, pos.y - 30, 2);
-        auraGfx.fillCircle(pos.x + 18 - v * 5, pos.y + 5, 2);
-        auraGfx.fillCircle(pos.x + 5, pos.y - 40 + v * 10, 1.5);
-        auraGfx.fillCircle(pos.x - 12, pos.y - 5 - v * 8, 1.5);
-      },
-      onComplete: () => auraGfx.clear(),
     });
   }
 
