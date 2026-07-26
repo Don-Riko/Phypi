@@ -1124,128 +1124,181 @@ export class MagicHillScene extends Phaser.Scene {
   }
 
   /**
-   * End-of-level cinematic: Wizard threatens, robot panics, runs to cliff,
-   * calls drone ally, drone carries robot into a cave. No player control.
+   * End-of-level cinematic: Wizard appears from left, robot startles and drops hat,
+   * hat falls back enchanting the robot, wizard threatens, robot escapes to cliff,
+   * calls drone, flies into cave.
    */
   private startEscapeCinematic(): void {
-    // Clean up events
     EventBus.off(GameEvents.SOLUTION_VALID, this.onSolutionValid, this);
     EventBus.off(GameEvents.SOLUTION_FAILED, this.onSolutionFailed, this);
     EventBus.off(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
     SaveManager.stopAutoSave();
-
     this.cinematicActive = true;
-    const { width, height } = this.cameras.main;
 
-    // Reset scene for cinematic
+    const { width, height } = this.cameras.main;
     this.cameras.main.fadeIn(500);
     this.cameras.main.stopFollow();
 
-    // Cinematic stage positions
-    const stageX = width / 2;
-    const stageY = height / 2 + 50;
-    const groundY = stageY + 80;
+    const groundY = height / 2 + 100;
 
-    // Black cinematic backdrop
+    // ── Backdrop ──
     const bg = this.add.graphics().setScrollFactor(0).setDepth(500);
     bg.fillStyle(0x0a0a1e, 1);
     bg.fillRect(0, 0, width, height);
-    // Ground line
-    bg.fillStyle(0x2a2a4a, 1);
+    bg.fillStyle(0x1a1a3a, 1);
     bg.fillRect(0, groundY, width, height - groundY);
-    bg.lineStyle(2, 0x4a4a6a, 0.5);
+    bg.lineStyle(1, 0x3a3a5a, 0.5);
     bg.lineBetween(0, groundY, width, groundY);
 
-    // Letterbox bars
-    const letterbox = this.add.graphics().setScrollFactor(0).setDepth(600);
-    letterbox.fillStyle(0x000000, 1);
-    letterbox.fillRect(0, 0, width, 50);
-    letterbox.fillRect(0, height - 50, width, 50);
+    // Letterbox
+    const lb = this.add.graphics().setScrollFactor(0).setDepth(700);
+    lb.fillStyle(0x000000, 1);
+    lb.fillRect(0, 0, width, 45);
+    lb.fillRect(0, height - 45, width, 45);
 
-    // Create robot sprite for cinematic
-    const robot = this.add.graphics().setScrollFactor(0).setDepth(510);
-    const robotX = { value: stageX - 50 };
-    const robotY = groundY - 16;
+    // ── Characters ──
+    const robotPos = { x: width / 2 + 80, y: groundY - 16 };
+    const robot = this.add.graphics().setScrollFactor(0).setDepth(520);
+    const hatObj = this.add.graphics().setScrollFactor(0).setDepth(525);
+    const auraObj = this.add.graphics().setScrollFactor(0).setDepth(515);
+    const wizard = this.add.graphics().setScrollFactor(0).setDepth(520);
 
     const drawRobot = (eyeColor: number) => {
       robot.clear();
       robot.fillStyle(0x4a4a6a, 1);
-      robot.fillRect(robotX.value - 16, robotY - 16, 32, 32);
+      robot.fillRect(robotPos.x - 16, robotPos.y - 16, 32, 32);
       robot.fillStyle(0x000000, 1);
-      robot.fillRect(robotX.value - 12, robotY - 12, 24, 14);
+      robot.fillRect(robotPos.x - 12, robotPos.y - 12, 24, 14);
       robot.fillStyle(eyeColor, 1);
-      robot.fillRect(robotX.value - 8, robotY - 8, 5, 5);
-      robot.fillRect(robotX.value + 3, robotY - 8, 5, 5);
+      robot.fillRect(robotPos.x - 8, robotPos.y - 8, 5, 5);
+      robot.fillRect(robotPos.x + 3, robotPos.y - 8, 5, 5);
     };
 
-    // Create wizard sprite
-    const wizard = this.add.graphics().setScrollFactor(0).setDepth(510);
-    const wizardX = stageX + 150;
-    const drawWizard = () => {
+    const drawHat = (x: number, y: number) => {
+      hatObj.clear();
+      hatObj.fillStyle(0x8030e0, 1);
+      hatObj.fillRect(x - 10, y - 18, 20, 18);
+      hatObj.fillRect(x - 6, y - 24, 12, 8);
+      hatObj.fillStyle(0x6020c0, 1);
+      hatObj.fillRect(x - 14, y, 28, 5);
+      hatObj.fillStyle(0xffcc00, 1);
+      hatObj.fillRect(x - 10, y - 3, 20, 3);
+    };
+
+    const drawWizard = (wx: number) => {
       wizard.clear();
       wizard.fillStyle(0x5020a0, 1);
-      wizard.fillRect(wizardX - 14, robotY - 30, 28, 46);
-      // Hat
+      wizard.fillRect(wx - 16, groundY - 50, 32, 50);
       wizard.fillStyle(0x8030d0, 1);
-      wizard.fillRect(wizardX - 10, robotY - 50, 20, 22);
-      wizard.fillRect(wizardX - 6, robotY - 58, 12, 10);
-      // Eyes (angry red)
+      wizard.fillRect(wx - 12, groundY - 74, 24, 26);
+      wizard.fillRect(wx - 8, groundY - 82, 16, 10);
       wizard.fillStyle(0xff2222, 1);
-      wizard.fillRect(wizardX - 6, robotY - 22, 5, 5);
-      wizard.fillRect(wizardX + 1, robotY - 22, 5, 5);
-      // Band
+      wizard.fillRect(wx - 7, groundY - 40, 5, 5);
+      wizard.fillRect(wx + 2, groundY - 40, 5, 5);
       wizard.fillStyle(0xffcc00, 1);
-      wizard.fillRect(wizardX - 10, robotY - 30, 20, 3);
+      wizard.fillRect(wx - 12, groundY - 50, 24, 3);
     };
 
+    // Initial state: robot holding hat
     drawRobot(0xffffff);
-    drawWizard();
+    drawHat(robotPos.x, robotPos.y - 24);
 
-    // ═══ TIMELINE ═══
-
-    // 0s: Wizard appears with angry dialogue
+    // ═══ 0.5s: Wizard enters from LEFT ═══
+    const wizPos = { x: -40 };
     this.time.delayedCall(500, () => {
-      this.dialogueBox.showDialogue([
-        { speaker: 'Wizard', text: 'YOU! That hat belongs to ME! I will catch you, little robot!', side: 'left' },
-        { speaker: 'Phy-P1', text: '...! Danger detected! Initiating escape protocol!', side: 'right' },
-      ]);
-    });
-
-    // 4s: Robot turns red (scared) and starts running left
-    this.time.delayedCall(4000, () => {
-      drawRobot(0xff3333);
       this.tweens.add({
-        targets: robotX,
-        value: -30,
-        duration: 2500,
-        ease: 'Quad.easeIn',
-        onUpdate: () => drawRobot(0xff3333),
+        targets: wizPos,
+        x: width / 2 - 100,
+        duration: 1200,
+        ease: 'Sine.easeOut',
+        onUpdate: () => drawWizard(wizPos.x),
       });
     });
 
-    // 5s: Wizard chases
-    this.time.delayedCall(5000, () => {
-      this.cameras.main.shake(200, 0.003);
-    });
-
-    // 6.5s: Robot reaches cliff edge, stops
-    this.time.delayedCall(6500, () => {
-      // Draw cliff edge
-      bg.fillStyle(0x000000, 1);
-      bg.fillRect(0, groundY, 80, height - groundY);
-      bg.lineStyle(2, 0x4a4a6a, 0.8);
-      bg.lineBetween(80, groundY, 80, height);
-
-      drawRobot(0xff8800); // Confused/scared
+    // ═══ 2s: Wizard dialogue ═══
+    this.time.delayedCall(2000, () => {
       this.dialogueBox.showDialogue([
-        { speaker: 'Phy-P1', text: 'Dead end... Calling ally! Drone-X1, respond!', side: 'right' },
+        { speaker: 'Wizard', text: 'YOU! That hat belongs to ME! I will catch you, little robot!', side: 'left' },
       ]);
     });
 
-    // 8.5s: Drone appears from above
-    this.time.delayedCall(8500, () => {
-      const droneGfx = this.add.graphics().setScrollFactor(0).setDepth(510);
-      const dronePos = { x: robotX.value, y: -30 };
+    // ═══ 4.5s: Robot startled — jumps and drops hat ═══
+    this.time.delayedCall(4500, () => {
+      drawRobot(0xff3333); // Scared red eyes
+
+      // Robot jumps up
+      this.tweens.add({
+        targets: robotPos,
+        y: groundY - 60,
+        duration: 300,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onUpdate: () => drawRobot(0xff3333),
+      });
+
+      // Hat flies up and falls back down onto robot's head
+      const hatPos = { x: robotPos.x, y: robotPos.y - 24 };
+      this.tweens.add({
+        targets: hatPos,
+        y: robotPos.y - 80,
+        duration: 400,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onUpdate: () => drawHat(hatPos.x, hatPos.y),
+        onComplete: () => {
+          // Hat lands on robot's head → enchantment!
+          drawHat(robotPos.x, robotPos.y - 24);
+          this.startEnchantmentAura(auraObj, robotPos);
+        },
+      });
+    });
+
+    // ═══ 6s: Enchantment dialogue ═══
+    this.time.delayedCall(6000, () => {
+      drawRobot(0xffff00); // Alert yellow eyes
+      this.dialogueBox.showDialogue([
+        { speaker: 'Phy-P1', text: '...! Something changed... Power detected!', side: 'right' },
+        { speaker: 'Wizard', text: 'NO! The hat chose YOU?! Give it back NOW!', side: 'left' },
+        { speaker: 'Phy-P1', text: 'Danger detected! Initiating escape protocol!', side: 'right' },
+      ]);
+    });
+
+    // ═══ 11s: Robot runs right toward cliff ═══
+    this.time.delayedCall(11000, () => {
+      auraObj.clear();
+      drawRobot(0xff3333);
+
+      // Draw cliff on right side
+      bg.fillStyle(0x000000, 1);
+      bg.fillRect(width - 60, groundY, 60, height - groundY);
+      bg.lineStyle(2, 0x4a4a6a, 0.6);
+      bg.lineBetween(width - 60, groundY, width - 60, height);
+
+      this.tweens.add({
+        targets: robotPos,
+        x: width - 90,
+        duration: 2000,
+        ease: 'Quad.easeIn',
+        onUpdate: () => {
+          drawRobot(0xff3333);
+          drawHat(robotPos.x, robotPos.y - 24);
+        },
+      });
+    });
+
+    // ═══ 13s: Robot at cliff edge, calls drone ═══
+    this.time.delayedCall(13000, () => {
+      drawRobot(0xff8800);
+      this.dialogueBox.showDialogue([
+        { speaker: 'Phy-P1', text: 'Dead end... Calling ally! Drone-X1, respond!', side: 'right' },
+        { speaker: 'Drone-X1', text: 'Extraction confirmed. Hold on tight!', side: 'left' },
+      ]);
+    });
+
+    // ═══ 16s: Drone descends and grabs robot ═══
+    this.time.delayedCall(16000, () => {
+      const droneGfx = this.add.graphics().setScrollFactor(0).setDepth(530);
+      const dronePos = { x: robotPos.x, y: -40 };
 
       const drawDrone = () => {
         droneGfx.clear();
@@ -1256,83 +1309,98 @@ export class MagicHillScene extends Phaser.Scene {
         droneGfx.fillStyle(0x00ff66, 1);
         droneGfx.fillRect(dronePos.x - 8, dronePos.y - 4, 5, 5);
         droneGfx.fillRect(dronePos.x + 3, dronePos.y - 4, 5, 5);
-        // Fire
         droneGfx.fillStyle(0xff8800, 0.8);
         droneGfx.fillRect(dronePos.x - 22, dronePos.y + 12, 4, 6);
         droneGfx.fillRect(dronePos.x + 18, dronePos.y + 12, 4, 6);
-        // Hook line to robot
-        if (dronePos.y > robotY - 60) {
-          droneGfx.lineStyle(2, 0x888899, 0.8);
-          droneGfx.lineBetween(dronePos.x, dronePos.y + 12, robotX.value, robotY - 16);
-        }
+        // Hook line
+        droneGfx.lineStyle(2, 0x888899, 0.8);
+        droneGfx.lineBetween(dronePos.x, dronePos.y + 12, robotPos.x, robotPos.y - 16);
       };
 
-      // Drone flies down to robot
+      // Drone descends
       this.tweens.add({
         targets: dronePos,
-        y: robotY - 50,
+        y: robotPos.y - 55,
         duration: 1500,
         ease: 'Sine.easeOut',
         onUpdate: () => drawDrone(),
-      });
+        onComplete: () => {
+          // Drone carries robot off-screen (to the right, into cave-like exit)
+          this.time.delayedCall(500, () => {
+            // Draw cave entrance
+            bg.fillStyle(0x050510, 1);
+            bg.fillCircle(width + 30, groundY - 40, 70);
 
-      this.dialogueBox.showDialogue([
-        { speaker: 'Drone-X1', text: 'Extraction confirmed. Hold on!', side: 'left' },
-      ]);
+            this.tweens.add({
+              targets: [dronePos, robotPos],
+              x: width + 120,
+              duration: 2500,
+              ease: 'Sine.easeIn',
+              onUpdate: () => {
+                robotPos.x = dronePos.x;
+                drawDrone();
+                drawRobot(0x4488ff);
+                drawHat(robotPos.x, robotPos.y - 24);
+              },
+            });
+            this.tweens.add({
+              targets: dronePos,
+              y: groundY - 80,
+              duration: 2500,
+              ease: 'Sine.easeInOut',
+              onUpdate: () => {
+                robotPos.y = dronePos.y + 40;
+                drawDrone();
+              },
+            });
 
-      // 10.5s: Drone grabs robot and flies toward cave (right side)
-      this.time.delayedCall(2500, () => {
-        // Draw cave entrance on right
-        bg.fillStyle(0x000000, 1);
-        bg.fillCircle(width + 50, groundY - 40, 80);
-        bg.fillStyle(0x111122, 1);
-        bg.fillCircle(width - 30, groundY - 30, 50);
+            // ═══ End: fade to "To be continued..." ═══
+            this.time.delayedCall(2800, () => {
+              const endText = this.add.text(width / 2, height / 2, 'To be continued...', {
+                fontFamily: 'monospace', fontSize: '18px', color: '#8844ff',
+              }).setOrigin(0.5).setScrollFactor(0).setDepth(800).setAlpha(0);
 
-        // Fly drone + robot toward cave
-        this.tweens.add({
-          targets: [dronePos, robotX],
-          x: width + 100,
-          value: width + 100,
-          duration: 3000,
-          ease: 'Sine.easeIn',
-          onUpdate: () => {
-            robotX.value = dronePos.x;
-            drawDrone();
-            drawRobot(0x4488ff); // Processing eyes
-          },
-        });
+              this.tweens.add({ targets: endText, alpha: 1, duration: 1000 });
 
-        // Also move drone Y slightly up as it enters cave
-        this.tweens.add({
-          targets: dronePos,
-          y: robotY - 80,
-          duration: 3000,
-          ease: 'Sine.easeInOut',
-          onUpdate: () => drawDrone(),
-        });
-
-        // 13.5s: Fade to black, end
-        this.time.delayedCall(3000, () => {
-          // Final text
-          const endText = this.add.text(width / 2, height / 2, 'To be continued...', {
-            fontFamily: 'monospace', fontSize: '16px', color: '#8844ff',
-          }).setOrigin(0.5).setScrollFactor(0).setDepth(700).setAlpha(0);
-
-          this.tweens.add({
-            targets: endText,
-            alpha: 1,
-            duration: 1000,
-          });
-
-          // Return to menu after delay
-          this.time.delayedCall(3000, () => {
-            this.cameras.main.fadeOut(1000, 0, 0, 0);
-            this.cameras.main.once('camerafadeoutcomplete', () => {
-              this.scene.start('BootScene');
+              this.time.delayedCall(3500, () => {
+                this.cameras.main.fadeOut(1000, 0, 0, 0);
+                this.cameras.main.once('camerafadeoutcomplete', () => {
+                  this.scene.start('BootScene');
+                });
+              });
             });
           });
-        });
+        },
       });
+    });
+  }
+
+  /**
+   * Pulsing golden enchantment aura around the robot.
+   */
+  private startEnchantmentAura(
+    auraGfx: Phaser.GameObjects.Graphics,
+    pos: { x: number; y: number }
+  ): void {
+    this.tweens.addCounter({
+      from: 0, to: 1, duration: 800, yoyo: true, repeat: 3,
+      onUpdate: (tween) => {
+        const v = tween.getValue();
+        auraGfx.clear();
+        // Outer golden glow
+        auraGfx.fillStyle(0xffcc00, 0.15 + v * 0.2);
+        auraGfx.fillCircle(pos.x, pos.y - 10, 30 + v * 12);
+        // Inner bright glow
+        auraGfx.fillStyle(0xffdd44, 0.2 + v * 0.15);
+        auraGfx.fillCircle(pos.x, pos.y - 10, 18 + v * 6);
+        // Sparkles
+        auraGfx.fillStyle(0xffffff, v * 0.8);
+        auraGfx.fillCircle(pos.x - 20 + v * 8, pos.y - 30, 2);
+        auraGfx.fillCircle(pos.x + 18 - v * 5, pos.y + 5, 2);
+        auraGfx.fillCircle(pos.x + 5, pos.y - 40 + v * 10, 1.5);
+        auraGfx.fillCircle(pos.x - 12, pos.y - 5 - v * 8, 1.5);
+      },
+      onComplete: () => auraGfx.clear(),
     });
   }
 
