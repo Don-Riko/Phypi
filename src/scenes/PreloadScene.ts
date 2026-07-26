@@ -1,42 +1,36 @@
 import Phaser from 'phaser';
 
 /**
- * PreloadScene - Loads game assets on first run, transitions immediately on re-entry.
+ * PreloadScene - Asset loading gate.
+ *
+ * Strategy: Always go through this scene.
+ * - First visit: loads assets in preload(), transitions in create()
+ * - Subsequent visits: detects assets exist, transitions immediately in create()
+ *
+ * The key insight: we ALWAYS let Phaser reach create().
+ * We only conditionally add things to the loader in preload().
  */
 export class PreloadScene extends Phaser.Scene {
   private nextScene: string = 'MagicHillScene';
-  private sceneData: Record<string, unknown> = {};
-  private assetsLoaded: boolean = false;
+  private passData: Record<string, unknown> = {};
+  private needsLoading: boolean = false;
 
   constructor() {
     super({ key: 'PreloadScene' });
   }
 
-  init(data?: { nextScene?: string; continueFromCheckpoint?: boolean }): void {
-    this.nextScene = data?.nextScene ?? 'MagicHillScene';
-    this.sceneData = {};
-    if (data?.continueFromCheckpoint) {
-      this.sceneData.continueFromCheckpoint = true;
-    }
-    // Check if we already loaded assets before
-    this.assetsLoaded = this.textures.exists('platform');
+  init(data?: Record<string, unknown>): void {
+    this.nextScene = (data?.nextScene as string) ?? 'MagicHillScene';
+    // Pass through all data except our own routing keys
+    this.passData = { ...data };
+    delete this.passData.nextScene;
+
+    this.needsLoading = !this.textures.exists('platform');
   }
 
   preload(): void {
-    // If assets already loaded, skip entirely — create() will fire immediately
-    if (this.assetsLoaded) return;
+    if (!this.needsLoading) return;
 
-    this.showLoadingUI();
-    this.loadAllAssets();
-  }
-
-  create(): void {
-    this.ensureAnimations();
-    // Transition to gameplay
-    this.scene.start(this.nextScene, this.sceneData);
-  }
-
-  private showLoadingUI(): void {
     const { width, height } = this.cameras.main;
 
     const progressBox = this.add.graphics();
@@ -60,13 +54,6 @@ export class PreloadScene extends Phaser.Scene {
       percentText.setText(`${Math.round(value * 100)}%`);
     });
 
-    this.load.on('complete', () => {
-      progressBar.destroy();
-      progressBox.destroy();
-    });
-  }
-
-  private loadAllAssets(): void {
     // Player
     this.load.spritesheet('phyp1_idle', '/assets/sprites/player/phyp1_idle.png', { frameWidth: 32, frameHeight: 32 });
     this.load.spritesheet('phyp1_walk', '/assets/sprites/player/phyp1_walk.png', { frameWidth: 32, frameHeight: 32 });
@@ -97,28 +84,14 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('energy_icon', '/assets/sprites/ui/energy_icon.png');
   }
 
-  private ensureAnimations(): void {
-    if (this.anims.exists('player_idle')) return;
+  create(): void {
+    // Ensure animations exist
+    if (!this.anims.exists('player_idle')) {
+      this.anims.create({ key: 'player_idle', frames: this.anims.generateFrameNumbers('phyp1_idle', { start: 0, end: 3 }), frameRate: 4, repeat: -1 });
+      this.anims.create({ key: 'player_walk', frames: this.anims.generateFrameNumbers('phyp1_walk', { start: 0, end: 3 }), frameRate: 8, repeat: -1 });
+      this.anims.create({ key: 'player_jump', frames: [{ key: 'phyp1_jump', frame: 0 }], frameRate: 1, repeat: 0 });
+    }
 
-    this.anims.create({
-      key: 'player_idle',
-      frames: this.anims.generateFrameNumbers('phyp1_idle', { start: 0, end: 3 }),
-      frameRate: 4,
-      repeat: -1,
-    });
-
-    this.anims.create({
-      key: 'player_walk',
-      frames: this.anims.generateFrameNumbers('phyp1_walk', { start: 0, end: 3 }),
-      frameRate: 8,
-      repeat: -1,
-    });
-
-    this.anims.create({
-      key: 'player_jump',
-      frames: [{ key: 'phyp1_jump', frame: 0 }],
-      frameRate: 1,
-      repeat: 0,
-    });
+    this.scene.start(this.nextScene, this.passData);
   }
 }

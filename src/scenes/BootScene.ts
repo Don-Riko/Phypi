@@ -2,99 +2,65 @@ import Phaser from 'phaser';
 import { SaveManager } from '../systems/SaveManager';
 
 /**
- * BootScene - Title screen with level selection and continue option.
- * Shows "Continue" only when a checkpoint has been activated.
+ * BootScene - Title screen with arrow-key selector menu.
+ *
+ * Controls:
+ * - Up/Down arrows: navigate menu
+ * - Enter: select current option
+ * - Mouse click: also works (parallel)
  */
 export class BootScene extends Phaser.Scene {
+  private menuItems: Array<{ text: Phaser.GameObjects.Text; action: () => void }> = [];
+  private selectedIndex: number = 0;
+  private selector!: Phaser.GameObjects.Text;
+
   constructor() {
     super({ key: 'BootScene' });
   }
 
   create(): void {
     const { width, height } = this.cameras.main;
+    this.menuItems = [];
+    this.selectedIndex = 0;
 
     // Title
     this.add.text(width / 2, height / 2 - 120, 'PHY-P1', {
-      fontFamily: 'monospace',
-      fontSize: '56px',
-      color: '#00ff88',
+      fontFamily: 'monospace', fontSize: '56px', color: '#00ff88',
     }).setOrigin(0.5);
 
-    // Subtitle
     this.add.text(width / 2, height / 2 - 68, 'Dream Protocol', {
-      fontFamily: 'monospace',
-      fontSize: '18px',
-      color: '#8844ff',
+      fontFamily: 'monospace', fontSize: '18px', color: '#8844ff',
     }).setOrigin(0.5);
 
-    // Version
     this.add.text(width / 2, height / 2 - 42, 'Demo v1.0', {
-      fontFamily: 'monospace',
-      fontSize: '10px',
-      color: '#666688',
+      fontFamily: 'monospace', fontSize: '10px', color: '#666688',
     }).setOrigin(0.5);
 
-    // ── Menu Options ──
+    // Build menu items
     let menuY = height / 2 + 10;
+    const menuX = width / 2;
 
     // Continue option (only if checkpoint exists)
     const checkpointState = SaveManager.getCheckpointState();
     if (checkpointState) {
       const levelName = checkpointState.levelId === 'magic_hill' ? 'The Wizard Hill' : checkpointState.levelId;
-
-      const continueText = this.add.text(width / 2, menuY, `[ C ] Continue: ${levelName}`, {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: '#00ff88',
-      }).setOrigin(0.5).setInteractive();
-
-      // Pulsing effect to draw attention
-      this.tweens.add({
-        targets: continueText,
-        alpha: { from: 1, to: 0.6 },
-        duration: 1000,
-        yoyo: true,
-        repeat: -1,
-      });
-
-      continueText.on('pointerover', () => continueText.setColor('#66ffaa'));
-      continueText.on('pointerout', () => continueText.setColor('#00ff88'));
-      continueText.on('pointerdown', () => this.continueGame());
-
-      this.input.keyboard?.on('keydown-C', () => this.continueGame());
-
+      this.addMenuItem(menuX, menuY, `Continue: ${levelName}`, () => this.continueGame());
       menuY += 30;
     }
 
     // New Game
-    const newGameText = this.add.text(width / 2, menuY, '[ 1 ] New Game: The Wizard Hill', {
-      fontFamily: 'monospace',
-      fontSize: '13px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setInteractive();
-
-    menuY += 28;
+    this.addMenuItem(menuX, menuY, 'New Game: The Wizard Hill', () => this.startNewGame());
+    menuY += 30;
 
     // Sandbox
-    const sandboxText = this.add.text(width / 2, menuY, '[ 2 ] Sandbox (Test Level)', {
-      fontFamily: 'monospace',
-      fontSize: '11px',
-      color: '#888899',
-    }).setOrigin(0.5).setInteractive();
+    this.addMenuItem(menuX, menuY, 'Sandbox (Test Level)', () => this.startSandbox());
 
-    // Hover effects
-    newGameText.on('pointerover', () => newGameText.setColor('#00ff88'));
-    newGameText.on('pointerout', () => newGameText.setColor('#ffffff'));
-    sandboxText.on('pointerover', () => sandboxText.setColor('#00ff88'));
-    sandboxText.on('pointerout', () => sandboxText.setColor('#888899'));
+    // Selector arrow
+    this.selector = this.add.text(0, 0, '▶', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#00ff88',
+    }).setOrigin(0.5);
 
-    // Click handlers
-    newGameText.on('pointerdown', () => this.startNewGame());
-    sandboxText.on('pointerdown', () => this.startLevel('GameScene'));
-
-    // Keyboard shortcuts
-    this.input.keyboard?.on('keydown-ONE', () => this.startNewGame());
-    this.input.keyboard?.on('keydown-TWO', () => this.startLevel('GameScene'));
+    this.updateSelector();
 
     // Robot placeholder
     const robot = this.add.graphics();
@@ -108,41 +74,70 @@ export class BootScene extends Phaser.Scene {
 
     // Footer
     this.add.text(width / 2, height - 30, 'Mathematics becomes a superpower', {
-      fontFamily: 'monospace',
-      fontSize: '9px',
-      color: '#444466',
+      fontFamily: 'monospace', fontSize: '9px', color: '#444466',
     }).setOrigin(0.5);
+
+    // Keyboard navigation
+    this.input.keyboard?.on('keydown-UP', () => this.moveSelection(-1));
+    this.input.keyboard?.on('keydown-DOWN', () => this.moveSelection(1));
+    this.input.keyboard?.on('keydown-W', () => this.moveSelection(-1));
+    this.input.keyboard?.on('keydown-S', () => this.moveSelection(1));
+    this.input.keyboard?.on('keydown-ENTER', () => this.confirmSelection());
+    this.input.keyboard?.on('keydown-SPACE', () => this.confirmSelection());
   }
 
-  /**
-   * Continue from saved checkpoint.
-   */
+  private addMenuItem(x: number, y: number, label: string, action: () => void): void {
+    const text = this.add.text(x, y, label, {
+      fontFamily: 'monospace', fontSize: '13px', color: '#888899',
+    }).setOrigin(0.5).setInteractive();
+
+    // Mouse interactions (parallel to keyboard)
+    text.on('pointerover', () => {
+      this.selectedIndex = this.menuItems.findIndex(item => item.text === text);
+      this.updateSelector();
+    });
+    text.on('pointerdown', () => action());
+
+    this.menuItems.push({ text, action });
+  }
+
+  private moveSelection(direction: number): void {
+    this.selectedIndex = Phaser.Math.Wrap(
+      this.selectedIndex + direction, 0, this.menuItems.length
+    );
+    this.updateSelector();
+  }
+
+  private confirmSelection(): void {
+    if (this.menuItems[this.selectedIndex]) {
+      this.menuItems[this.selectedIndex].action();
+    }
+  }
+
+  private updateSelector(): void {
+    // Reset all colors
+    for (let i = 0; i < this.menuItems.length; i++) {
+      this.menuItems[i].text.setColor(i === this.selectedIndex ? '#00ff88' : '#888899');
+    }
+
+    // Position arrow selector
+    const selected = this.menuItems[this.selectedIndex];
+    if (selected) {
+      const bounds = selected.text.getBounds();
+      this.selector.setPosition(bounds.left - 16, selected.text.y);
+    }
+  }
+
   private continueGame(): void {
-    this.goToScene('MagicHillScene', { continueFromCheckpoint: true });
+    this.scene.start('PreloadScene', { nextScene: 'MagicHillScene', continueFromCheckpoint: true });
   }
 
-  /**
-   * Start a fresh new game (clears checkpoint state).
-   */
   private startNewGame(): void {
     SaveManager.clearCheckpointState();
-    this.goToScene('MagicHillScene');
+    this.scene.start('PreloadScene', { nextScene: 'MagicHillScene' });
   }
 
-  private startLevel(sceneKey: string): void {
-    this.goToScene(sceneKey);
-  }
-
-  /**
-   * Navigate to a scene. If assets are already loaded, skip PreloadScene.
-   */
-  private goToScene(sceneKey: string, data?: Record<string, unknown>): void {
-    if (this.textures.exists('platform')) {
-      // Assets already cached — go directly
-      this.scene.start(sceneKey, data);
-    } else {
-      // First time — load assets via PreloadScene
-      this.scene.start('PreloadScene', { nextScene: sceneKey, ...data });
-    }
+  private startSandbox(): void {
+    this.scene.start('PreloadScene', { nextScene: 'GameScene' });
   }
 }
