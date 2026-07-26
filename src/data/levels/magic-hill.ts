@@ -67,9 +67,9 @@ export const MAGIC_HILL_LEVEL: LevelData = {
     { x: 2800, y: -150, width: 6, type: 'static' },      // Target of challenge 3
 
     // ══════════════════════════════════════════
-    // SUMMIT: Magic Hat location
+    // SUMMIT: Magic Hat location — long platform like a hilltop
     // ══════════════════════════════════════════
-    { x: 2950, y: -190, width: 8, type: 'static' },      // Hat platform
+    { x: 2750, y: -190, width: 30, type: 'static' },     // Long summit plateau
 
     // ══════════════════════════════════════════
     // Decoration / minor exploration platforms
@@ -94,7 +94,7 @@ export const MAGIC_HILL_LEVEL: LevelData = {
     { x: 1680, y: 620, id: 'cp_challenge_2' },
     { x: 1930, y: 250, id: 'cp_after_gap_2' },
     { x: 2410, y: 120, id: 'cp_challenge_3' },
-    { x: 2980, y: -220, id: 'cp_summit' },
+    { x: 2830, y: -220, id: 'cp_summit' },
   ],
 
   triggers: [
@@ -132,7 +132,7 @@ export const MAGIC_HILL_LEVEL: LevelData = {
     },
     // Hat trigger
     {
-      x: 3000, y: -220, width: 80, height: 64,
+      x: 3200, y: -220, width: 100, height: 64,
       id: 'trigger_hat',
       eventName: 'hat_reached',
       once: true,
@@ -205,9 +205,9 @@ export const MAGIC_HILL_LEVEL: LevelData = {
       x: 2250, y: 150, id: 'energy_orb_3', type: 'item',
       interactionRadius: 32, data: { restoreEnergy: 25 },
     },
-    // Magic Hat
+    // Magic Hat (center of summit plateau)
     {
-      x: 3020, y: -220, id: 'magic_hat', type: 'item',
+      x: 3200, y: -220, id: 'magic_hat', type: 'item',
       interactionRadius: 48, data: { isMagicHat: true },
     },
   ],

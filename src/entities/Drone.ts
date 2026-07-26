@@ -30,6 +30,7 @@ export class Drone {
 
   // Transport state
   private isMoving: boolean = false;
+  private isArriving: boolean = false; // Fly-in not yet complete
   private carriedPlayer: Phaser.Physics.Arcade.Sprite | null = null;
   private onArrival?: () => void;
   private destinationX: number = 0;
@@ -79,6 +80,7 @@ export class Drone {
     this.onArrival = onArrival;
     this.isActive = true;
     this.isMoving = false;
+    this.isArriving = true; // Not ready until fly-in completes
     this.carriedPlayer = null;
 
     // Drone appears above the player
@@ -95,6 +97,9 @@ export class Drone {
       y: playerY - 60,
       duration: 1200,
       ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.isArriving = false; // Now ready to board
+      },
     });
   }
 
@@ -139,7 +144,7 @@ export class Drone {
    * Check if drone is ready to board (visible and waiting).
    */
   isReadyToBoard(): boolean {
-    return this.isActive && !this.isMoving && this.carriedPlayer === null;
+    return this.isActive && !this.isMoving && !this.isArriving && this.carriedPlayer === null;
   }
 
   /**

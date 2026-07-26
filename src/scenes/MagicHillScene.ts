@@ -83,6 +83,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.lastActivatedCheckpoint = null;
 
     this.createBackground();
+    this.createSummitDecoration();
     this.loadLevel();
     this.createPlayer();
     this.drone = new Drone(this);
@@ -216,6 +217,104 @@ export class MagicHillScene extends Phaser.Scene {
     for (let y = 0; y < worldHeight; y += 64) {
       grid.lineBetween(0, y, worldWidth, y);
     }
+  }
+
+  /**
+   * Create summit area decoration: castle background (z-1) + magic hat with golden glow.
+   */
+  private createSummitDecoration(): void {
+    const castleX = 3050;
+    const castleY = -190; // Summit platform Y
+    const g = this.add.graphics();
+    g.setDepth(0); // Behind everything (z-1)
+
+    // Castle silhouette (background decoration)
+    // Main tower
+    g.fillStyle(0x1a1a3a, 0.9);
+    g.fillRect(castleX, castleY - 180, 80, 180);
+    // Tower top (crenellations)
+    for (let i = 0; i < 5; i++) {
+      g.fillRect(castleX + i * 16, castleY - 200, 12, 20);
+    }
+    // Side tower left
+    g.fillStyle(0x151530, 0.9);
+    g.fillRect(castleX - 50, castleY - 130, 50, 130);
+    for (let i = 0; i < 3; i++) {
+      g.fillRect(castleX - 50 + i * 16, castleY - 145, 12, 15);
+    }
+    // Side tower right
+    g.fillRect(castleX + 80, castleY - 150, 60, 150);
+    for (let i = 0; i < 4; i++) {
+      g.fillRect(castleX + 80 + i * 15, castleY - 165, 11, 15);
+    }
+    // Windows (dim purple light)
+    g.fillStyle(0x4422aa, 0.5);
+    g.fillRect(castleX + 20, castleY - 150, 16, 24);
+    g.fillRect(castleX + 44, castleY - 150, 16, 24);
+    g.fillRect(castleX + 20, castleY - 100, 16, 24);
+    g.fillRect(castleX + 44, castleY - 100, 16, 24);
+    // Door
+    g.fillStyle(0x2a1a4a, 0.8);
+    g.fillRect(castleX + 25, castleY - 40, 30, 40);
+    g.fillStyle(0x3322aa, 0.4);
+    g.fillRect(castleX + 30, castleY - 35, 20, 30);
+    // Spire
+    g.fillStyle(0x6030c0, 0.7);
+    g.fillTriangle(castleX + 40, castleY - 240, castleX + 20, castleY - 200, castleX + 60, castleY - 200);
+    // Flag
+    g.fillStyle(0xffaa00, 0.8);
+    g.fillRect(castleX + 39, castleY - 260, 2, 20);
+    g.fillTriangle(castleX + 41, castleY - 260, castleX + 55, castleY - 253, castleX + 41, castleY - 246);
+
+    // Magic Hat with golden pulsing glow
+    const hatX = 3200;
+    const hatY = castleY - 40;
+
+    // Golden glow (pulsing) — use a tween on a graphics object
+    const glowGraphics = this.add.graphics();
+    glowGraphics.setDepth(8);
+
+    // Draw static hat
+    const hatGraphics = this.add.graphics();
+    hatGraphics.setDepth(9);
+    // Hat brim
+    hatGraphics.fillStyle(0x6020c0, 1);
+    hatGraphics.fillRect(hatX - 18, hatY, 36, 6);
+    // Hat cone
+    hatGraphics.fillStyle(0x8030e0, 1);
+    hatGraphics.fillRect(hatX - 12, hatY - 24, 24, 24);
+    hatGraphics.fillRect(hatX - 8, hatY - 36, 16, 14);
+    hatGraphics.fillRect(hatX - 4, hatY - 42, 8, 8);
+    // Hat band
+    hatGraphics.fillStyle(0xffcc00, 1);
+    hatGraphics.fillRect(hatX - 12, hatY - 6, 24, 4);
+    // Star on hat
+    hatGraphics.fillStyle(0xffffff, 1);
+    hatGraphics.fillRect(hatX - 1, hatY - 4, 3, 3);
+
+    // Pulsing golden glow effect (animated)
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 1500,
+      yoyo: true,
+      repeat: -1,
+      onUpdate: (tween) => {
+        const v = tween.getValue();
+        glowGraphics.clear();
+        // Outer glow
+        glowGraphics.fillStyle(0xffcc00, 0.1 + v * 0.15);
+        glowGraphics.fillCircle(hatX, hatY - 20, 30 + v * 10);
+        // Inner glow
+        glowGraphics.fillStyle(0xffdd44, 0.15 + v * 0.1);
+        glowGraphics.fillCircle(hatX, hatY - 20, 18 + v * 5);
+        // Sparkles
+        glowGraphics.fillStyle(0xffffff, v * 0.6);
+        glowGraphics.fillCircle(hatX - 20 + v * 5, hatY - 35, 2);
+        glowGraphics.fillCircle(hatX + 15 - v * 3, hatY - 10, 2);
+        glowGraphics.fillCircle(hatX + 5, hatY - 45 + v * 5, 1.5);
+      },
+    });
   }
 
   private loadLevel(): void {
