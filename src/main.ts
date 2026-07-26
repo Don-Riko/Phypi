@@ -1,16 +1,20 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { PreloadScene } from './scenes/PreloadScene';
+import { GameScene } from './scenes/GameScene';
 
 /**
  * Phy-P1 Demo v1.0
  * Main game configuration and entry point.
+ *
+ * Scene flow: BootScene -> PreloadScene -> GameScene
  */
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   width: 800,
   height: 600,
   parent: 'game-container',
-  backgroundColor: '#2d2d44',
+  backgroundColor: '#1a1a2e',
   physics: {
     default: 'arcade',
     arcade: {
@@ -18,7 +22,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene],
+  scene: [BootScene, PreloadScene, GameScene],
   pixelArt: true,
   roundPixels: true,
 };
