@@ -36,7 +36,7 @@ export class Drone {
   // Path following
   private path: Array<{ x: number; y: number }> = [];
   private pathIndex: number = 0;
-  private speed: number = 2; // pixels per frame to move along path
+  private speed: number = 4; // pixels per frame
   private isMoving: boolean = false;
   private onArrival?: () => void;
 
@@ -99,11 +99,20 @@ export class Drone {
     onArrival?: () => void
   ): void {
     this.mode = mode;
-    this.path = trajectory;
     this.pathIndex = 0;
     this.isActive = true;
     this.isMoving = false;
     this.onArrival = onArrival;
+
+    // Build simplified path: sample fewer points for smoother movement
+    // and ensure it ends at the actual target ground position
+    const lastPoint = trajectory[trajectory.length - 1];
+    const sampled = this.samplePath(trajectory, 20); // Max 20 waypoints
+
+    // Add final landing point at the target platform
+    sampled.push({ x: lastPoint.x + 50, y: targetGroundY });
+
+    this.path = sampled;
 
     // Position at start
     this.sprite.setPosition(startX, startY - 30);
@@ -161,13 +170,14 @@ export class Drone {
       const dy = targetY - this.sprite.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      if (dist < this.speed * 2) {
+      if (dist < this.speed * 3) {
+        // Close enough — advance to next waypoint
         this.pathIndex++;
       } else {
-        const nx = dx / dist;
-        const ny = dy / dist;
-        this.sprite.x += nx * this.speed;
-        this.sprite.y += ny * this.speed;
+        // Move toward current waypoint (smooth interpolation)
+        const moveSpeed = Math.min(this.speed, dist * 0.08);
+        this.sprite.x += (dx / dist) * moveSpeed;
+        this.sprite.y += (dy / dist) * moveSpeed;
       }
 
       this.updateCarriedPlayer();
@@ -201,6 +211,27 @@ export class Drone {
   // ═══════════════════════════════════════════
   // PRIVATE
   // ═══════════════════════════════════════════
+
+  /**
+   * Sample a path to a maximum number of evenly-spaced waypoints.
+   * This ensures smooth movement regardless of how many points the math generates.
+   */
+  private samplePath(
+    original: Array<{ x: number; y: number }>,
+    maxPoints: number
+  ): Array<{ x: number; y: number }> {
+    if (original.length <= maxPoints) return [...original];
+
+    const step = (original.length - 1) / (maxPoints - 1);
+    const sampled: Array<{ x: number; y: number }> = [];
+
+    for (let i = 0; i < maxPoints; i++) {
+      const idx = Math.min(Math.floor(i * step), original.length - 1);
+      sampled.push(original[idx]);
+    }
+
+    return sampled;
+  }
 
   private updateCarriedPlayer(): void {
     if (!this.carriedPlayer) return;
