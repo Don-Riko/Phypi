@@ -1,31 +1,33 @@
 import Phaser from 'phaser';
 import { Player, EmotionalState } from '../entities/Player';
+import { LevelLoader, LoadedLevel } from '../systems/LevelLoader';
+import { TEST_LEVEL } from '../data/levels/test-level';
 
 /**
  * GameScene - Main gameplay scene.
- * Handles the core game loop: input, physics, camera, and world rendering.
+ * Uses LevelLoader to construct worlds from data and manages player interaction.
  */
 export class GameScene extends Phaser.Scene {
   private player!: Player;
-  private platforms!: Phaser.Physics.Arcade.StaticGroup;
+  private level!: LoadedLevel;
+  private levelLoader!: LevelLoader;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: { W: Phaser.Input.Keyboard.Key; A: Phaser.Input.Keyboard.Key; S: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key };
+  private interactKey!: Phaser.Input.Keyboard.Key;
 
   // HUD elements
   private energyBar!: Phaser.GameObjects.Graphics;
   private stateText!: Phaser.GameObjects.Text;
-
-  // World dimensions
-  private readonly WORLD_WIDTH = 2400;
-  private readonly WORLD_HEIGHT = 800;
 
   constructor() {
     super({ key: 'GameScene' });
   }
 
   create(): void {
+    this.levelLoader = new LevelLoader(this);
+
     this.createWorld();
-    this.createPlatforms();
+    this.loadLevel();
     this.createPlayer();
     this.setupCamera();
     this.setupInput();
@@ -36,75 +38,50 @@ export class GameScene extends Phaser.Scene {
   update(): void {
     this.handlePlayerInput();
     this.player.update();
+    this.updateWorldObjects();
     this.updateHUD();
   }
 
   /**
-   * Creates the game world background.
+   * Creates background decoration.
    */
   private createWorld(): void {
-    this.physics.world.setBounds(0, 0, this.WORLD_WIDTH, this.WORLD_HEIGHT);
-
-    // Background grid for depth perception
     const gridGraphics = this.add.graphics();
     gridGraphics.lineStyle(1, 0x2a2a4e, 0.15);
-    for (let x = 0; x < this.WORLD_WIDTH; x += 64) {
-      gridGraphics.lineBetween(x, 0, x, this.WORLD_HEIGHT);
+    for (let x = 0; x < TEST_LEVEL.worldWidth; x += 64) {
+      gridGraphics.lineBetween(x, 0, x, TEST_LEVEL.worldHeight);
     }
-    for (let y = 0; y < this.WORLD_HEIGHT; y += 64) {
-      gridGraphics.lineBetween(0, y, this.WORLD_WIDTH, y);
+    for (let y = 0; y < TEST_LEVEL.worldHeight; y += 64) {
+      gridGraphics.lineBetween(0, y, TEST_LEVEL.worldWidth, y);
     }
   }
 
   /**
-   * Creates the player entity using the Player class.
+   * Load level from data configuration.
+   */
+  private loadLevel(): void {
+    this.level = this.levelLoader.load(TEST_LEVEL);
+  }
+
+  /**
+   * Creates the player entity.
    */
   private createPlayer(): void {
-    this.player = new Player(this, 100, 600);
+    const spawn = TEST_LEVEL.playerSpawn;
+    this.player = new Player(this, spawn.x, spawn.y);
   }
 
   /**
-   * Creates the platform layout.
-   * Data-driven approach for easy modification.
-   */
-  private createPlatforms(): void {
-    this.platforms = this.physics.add.staticGroup();
-
-    // Platform data: [x, y, width (in tiles)]
-    const platformData: Array<[number, number, number]> = [
-      // Ground floor
-      [0, 768, 75],
-      // Floating platforms
-      [300, 620, 4],
-      [550, 520, 3],
-      [800, 450, 5],
-      [1100, 550, 3],
-      [1350, 420, 4],
-      [1600, 520, 3],
-      [1850, 380, 5],
-      [2100, 480, 4],
-      [2300, 350, 3],
-    ];
-
-    for (const [x, y, tileCount] of platformData) {
-      for (let i = 0; i < tileCount; i++) {
-        const tile = this.platforms.create(x + i * 32, y, 'platform') as Phaser.Physics.Arcade.Sprite;
-        tile.refreshBody();
-      }
-    }
-  }
-
-  /**
-   * Configures the camera to follow the player smoothly.
+   * Configures camera to follow the player.
    */
   private setupCamera(): void {
-    this.cameras.main.setBounds(0, 0, this.WORLD_WIDTH, this.WORLD_HEIGHT);
+    this.cameras.main.setBounds(0, 0, TEST_LEVEL.worldWidth, TEST_LEVEL.worldHeight);
     this.cameras.main.startFollow(this.player.sprite, true, 0.08, 0.08);
     this.cameras.main.setDeadzone(50, 50);
   }
 
   /**
-   * Sets up keyboard input controls.
+   * Sets up keyboard input.
    */
   private setupInput(): void {
     if (!this.input.keyboard) return;
@@ -116,8 +93,9 @@ export class GameScene extends Phaser.Scene {
       S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
       D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
     };
+    this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
 
-    // Debug emotion keys (1-6 for testing emotional states)
+    // Debug emotion keys
     this.input.keyboard.on('keydown-ONE', () => this.player.setEmotion(EmotionalState.Normal));
     this.input.keyboard.on('keydown-TWO', () => this.player.setEmotion(EmotionalState.Alert, 2000));
     this.input.keyboard.on('keydown-THREE', () => this.player.setEmotion(EmotionalState.Danger, 2000));
@@ -127,14 +105,48 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Sets up physics collisions between entities.
+   * Sets up physics collisions and overlaps.
    */
   private setupCollisions(): void {
-    this.physics.add.collider(this.player.sprite, this.platforms);
+    // Player vs static platforms
+    this.physics.add.collider(this.player.sprite, this.level.staticPlatforms);
+
+    // Player vs moving platforms
+    for (const mp of this.level.movingPlatforms) {
+      this.physics.add.collider(this.player.sprite, mp.sprite);
+    }
+
+    // Player vs obstacles (overlap)
+    for (const obstacle of this.level.obstacles) {
+      this.physics.add.overlap(this.player.sprite, obstacle.zone, () => {
+        this.handleObstacleContact(obstacle.config.damage ?? 5);
+      });
+    }
+
+    // Player vs checkpoints (overlap)
+    for (const checkpoint of this.level.checkpoints) {
+      this.physics.add.overlap(this.player.sprite, checkpoint.zone, () => {
+        this.handleCheckpointReach(checkpoint);
+      });
+    }
+
+    // Player vs triggers (overlap)
+    for (const trigger of this.level.triggers) {
+      this.physics.add.overlap(this.player.sprite, trigger.zone, () => {
+        this.handleTrigger(trigger);
+      });
+    }
+
+    // Player vs interactives (overlap for proximity detection)
+    for (const interactive of this.level.interactives) {
+      this.physics.add.overlap(this.player.sprite, interactive.zone, () => {
+        // Proximity handled in interactive.update()
+      });
+    }
   }
 
   /**
-   * Processes player input each frame.
+   * Handles player input each frame.
    */
   private handlePlayerInput(): void {
     // Horizontal movement
@@ -150,32 +162,94 @@ export class GameScene extends Phaser.Scene {
         Phaser.Input.Keyboard.JustDown(this.cursors.space)) {
       this.player.jump();
     }
+
+    // Interact
+    if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+      this.handleInteraction();
+    }
   }
 
   /**
-   * Creates the HUD overlay (fixed to camera).
+   * Update all world objects that need per-frame updates.
+   */
+  private updateWorldObjects(): void {
+    // Moving platforms
+    for (const mp of this.level.movingPlatforms) {
+      mp.update();
+    }
+
+    // Checkpoints
+    for (const cp of this.level.checkpoints) {
+      cp.update();
+    }
+
+    // Interactives (need player position for proximity)
+    for (const interactive of this.level.interactives) {
+      interactive.update(this.player.sprite.x, this.player.sprite.y);
+    }
+  }
+
+  /**
+   * Handle obstacle damage.
+   */
+  private handleObstacleContact(damage: number): void {
+    this.player.consumeEnergy(damage * this.game.loop.delta * 0.001);
+  }
+
+  /**
+   * Handle checkpoint activation.
+   */
+  private handleCheckpointReach(checkpoint: { activate: () => void; activated: boolean; id: string }): void {
+    if (!checkpoint.activated) {
+      checkpoint.activate();
+      this.player.setEmotion(EmotionalState.Success, 1500);
+    }
+  }
+
+  /**
+   * Handle trigger zone activation.
+   */
+  private handleTrigger(trigger: { tryTrigger: () => { eventName: string; data: Record<string, unknown> } | null }): void {
+    const result = trigger.tryTrigger();
+    if (result) {
+      console.log(`[Event] ${result.eventName}`, result.data);
+      this.player.setEmotion(EmotionalState.Alert, 1500);
+    }
+  }
+
+  /**
+   * Handle interaction with nearby objects.
+   */
+  private handleInteraction(): void {
+    for (const interactive of this.level.interactives) {
+      if (interactive.isPlayerNear) {
+        const result = interactive.interact();
+        console.log(`[Interact] ${result.type}:${result.id}`, result.data);
+        this.player.setEmotion(EmotionalState.Processing, 1500);
+        break;
+      }
+    }
+  }
+
+  /**
+   * Creates HUD elements.
    */
   private createHUD(): void {
-    // Title
     this.add.text(16, 16, 'PHY-P1 // Demo v1.0', {
       fontFamily: 'monospace',
       fontSize: '12px',
       color: '#00ff88',
     }).setScrollFactor(0).setDepth(100);
 
-    // Controls hint
-    this.add.text(16, 34, 'WASD/Arrows: Move | Space: Jump | 1-6: Emotions', {
+    this.add.text(16, 34, 'WASD/Arrows: Move | Space: Jump | E: Interact | 1-6: Emotions', {
       fontFamily: 'monospace',
-      fontSize: '10px',
+      fontSize: '9px',
       color: '#666688',
     }).setScrollFactor(0).setDepth(100);
 
-    // Energy bar background
     this.energyBar = this.add.graphics();
-    this.energyBar.setScrollFactor(0);
-    this.energyBar.setDepth(100);
+    this.energyBar.setScrollFactor(0).setDepth(100);
 
-    // State indicator text
     this.stateText = this.add.text(16, 70, '', {
       fontFamily: 'monospace',
       fontSize: '10px',
@@ -184,31 +258,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Updates the HUD display each frame.
+   * Updates HUD display.
    */
   private updateHUD(): void {
-    // Energy bar
     this.energyBar.clear();
     const barX = 16;
     const barY = 52;
     const barWidth = 120;
     const barHeight = 10;
 
-    // Background
     this.energyBar.fillStyle(0x222233, 0.8);
     this.energyBar.fillRect(barX, barY, barWidth, barHeight);
 
-    // Energy fill
     const energyPercent = this.player.getEnergyPercent();
     const energyColor = energyPercent > 0.5 ? 0x00ff88 : energyPercent > 0.25 ? 0xffaa00 : 0xff3333;
     this.energyBar.fillStyle(energyColor, 1);
     this.energyBar.fillRect(barX + 1, barY + 1, (barWidth - 2) * energyPercent, barHeight - 2);
-
-    // Border
     this.energyBar.lineStyle(1, 0x4a4a6a, 1);
     this.energyBar.strokeRect(barX, barY, barWidth, barHeight);
 
-    // State text
     this.stateText.setText(
       `State: ${this.player.movementState} | Emotion: ${this.player.emotionalState} | Energy: ${Math.round(this.player.energy)}`
     );
