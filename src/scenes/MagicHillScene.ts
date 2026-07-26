@@ -327,6 +327,12 @@ export class MagicHillScene extends Phaser.Scene {
 
   private loadLevel(): void {
     this.level = this.levelLoader.load(MAGIC_HILL_LEVEL);
+
+    // Override physics bounds to include negative Y (upper areas)
+    const worldTop = -400;
+    const { worldWidth, worldHeight } = MAGIC_HILL_LEVEL;
+    this.physics.world.setBounds(0, worldTop, worldWidth, worldHeight - worldTop);
+
     this.createPlatformDepth();
   }
 
@@ -436,7 +442,10 @@ export class MagicHillScene extends Phaser.Scene {
 
   private setupCamera(): void {
     const { worldWidth, worldHeight } = MAGIC_HILL_LEVEL;
-    this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+    // World extends from Y=-400 (above summit) to worldHeight (bottom)
+    const worldTop = -400;
+    const totalHeight = worldHeight - worldTop;
+    this.cameras.main.setBounds(0, worldTop, worldWidth, totalHeight);
     this.cameras.main.startFollow(this.player.sprite, true, 0.08, 0.08);
     this.cameras.main.setDeadzone(40, 40);
   }
