@@ -85,9 +85,10 @@ export class Drone {
    * Activate the drone at a position with a trajectory to follow.
    * @param startX World X start
    * @param startY World Y start
-   * @param trajectory Array of world-space points to follow
+   * @param trajectory Array of world-space points (shape guide)
    * @param mode 'hook' (carry below) or 'platform' (ride on top)
-   * @param targetGroundY The Y position of the ground at the destination
+   * @param destinationX Final destination X (next checkpoint)
+   * @param destinationY Final destination Y (next checkpoint ground)
    * @param onArrival Callback when drone reaches the end
    */
   activate(
@@ -95,7 +96,8 @@ export class Drone {
     startY: number,
     trajectory: Array<{ x: number; y: number }>,
     mode: DroneMode,
-    targetGroundY: number,
+    destinationX: number,
+    destinationY: number,
     onArrival?: () => void
   ): void {
     this.mode = mode;
@@ -104,13 +106,10 @@ export class Drone {
     this.isMoving = false;
     this.onArrival = onArrival;
 
-    // Build simplified path: sample fewer points for smoother movement
-    // and ensure it ends at the actual target ground position
-    const lastPoint = trajectory[trajectory.length - 1];
-    const sampled = this.samplePath(trajectory, 20); // Max 20 waypoints
-
-    // Add final landing point at the target platform
-    sampled.push({ x: lastPoint.x + 50, y: targetGroundY });
+    // Build path: follow trajectory shape, but END at the real checkpoint destination
+    const sampled = this.samplePath(trajectory, 15);
+    // Replace last point with actual destination (checkpoint position)
+    sampled.push({ x: destinationX, y: destinationY });
 
     this.path = sampled;
 
@@ -128,9 +127,6 @@ export class Drone {
         this.isMoving = false; // Wait for player to board
       },
     });
-
-    // Store target ground for landing
-    void targetGroundY;
   }
 
   /**

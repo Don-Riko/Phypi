@@ -396,10 +396,17 @@ export class MagicHillScene extends Phaser.Scene {
 
     if (terminalConfig && terminalConfig.data && result.trajectory && result.trajectory.length > 1) {
       const droneMode = (terminalConfig.data.droneMode as DroneMode) ?? 'hook';
-      const targetY = (terminalConfig.data.droneTargetY as number) ?? this.player.sprite.y;
       const scale = 15;
       const originX = this.player.sprite.x + 20;
       const originY = this.player.sprite.y;
+
+      // Find the next checkpoint as the real destination
+      const checkpoints = MAGIC_HILL_LEVEL.checkpoints ?? [];
+      const terminalX = terminalConfig.x;
+      // Next checkpoint = first checkpoint with X > terminal X
+      const nextCheckpoint = checkpoints.find(cp => cp.x > terminalX);
+      const destinationX = nextCheckpoint ? nextCheckpoint.x : originX + 600;
+      const destinationY = nextCheckpoint ? nextCheckpoint.y : originY;
 
       // Convert math trajectory to world-space path
       const worldPath = result.trajectory.map(p => ({
@@ -407,7 +414,7 @@ export class MagicHillScene extends Phaser.Scene {
         y: originY - p.y * scale,
       }));
 
-      // Draw permanent trajectory line (stays as guide)
+      // Draw permanent trajectory line (stays as guide, extends to infinity)
       this.drawPermanentTrajectory(worldPath);
 
       // Spawn drone after brief delay with dialogue
@@ -417,7 +424,8 @@ export class MagicHillScene extends Phaser.Scene {
           worldPath[0].y,
           worldPath,
           droneMode,
-          targetY,
+          destinationX,
+          destinationY,
           () => {
             this.player.setEmotion(EmotionalState.Success, 1500);
             this.showNotification('Transport complete!', '#00ff88');

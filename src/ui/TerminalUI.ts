@@ -401,6 +401,10 @@ export class TerminalUI {
 
       if (result.goalReached) {
         EventBus.emit(GameEvents.SOLUTION_VALID, { challengeId: this.currentChallenge!.id, result });
+        // Auto-close terminal after 1s on success
+        this.scene.time.delayedCall(1000, () => {
+          this.close();
+        });
       } else {
         EventBus.emit(GameEvents.SOLUTION_FAILED, { challengeId: this.currentChallenge!.id, result });
       }
