@@ -4,6 +4,7 @@ import { LevelLoader, LoadedLevel } from '../systems/LevelLoader';
 import { MAGIC_HILL_LEVEL } from '../data/levels/magic-hill';
 import { TerminalUI } from '../ui/TerminalUI';
 import { TrajectoryRenderer } from '../ui/TrajectoryRenderer';
+import { PauseMenu } from '../ui/PauseMenu';
 import { ChallengeContext } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
 import { SaveManager } from '../systems/SaveManager';
@@ -21,6 +22,7 @@ export class MagicHillScene extends Phaser.Scene {
   private levelLoader!: LevelLoader;
   private terminalUI!: TerminalUI;
   private trajectoryRenderer!: TrajectoryRenderer;
+  private pauseMenu!: PauseMenu;
 
   // Input
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -55,6 +57,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.levelLoader = new LevelLoader(this);
     this.terminalUI = new TerminalUI(this);
     this.trajectoryRenderer = new TrajectoryRenderer(this);
+    this.pauseMenu = new PauseMenu(this);
     this.challengesSolved = 0;
     this.hatCollected = false;
     this.cinematicActive = false;
@@ -77,6 +80,7 @@ export class MagicHillScene extends Phaser.Scene {
 
   update(): void {
     if (this.cinematicActive) return;
+    if (this.pauseMenu.isOpen()) return;
 
     if (!this.terminalUI.isOpen()) {
       this.handlePlayerInput();
@@ -347,6 +351,7 @@ export class MagicHillScene extends Phaser.Scene {
           targetPoints: [{ x: d.targetX as number ?? 5, y: d.targetY as number ?? 5 }],
           xRange: d.xRange as { min: number; max: number; step: number } ?? { min: 0, max: 10, step: 0.5 },
         };
+        this.terminalUI.setTutorialMode(this.pauseMenu.isTutorialMode());
         this.terminalUI.open(challenge);
         this.player.setEmotion(EmotionalState.Processing, 0);
       } else if (result.type === 'item') {

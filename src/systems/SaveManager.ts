@@ -19,6 +19,7 @@ export interface GameSettings {
   musicVolume: number;
   sfxVolume: number;
   showDebug: boolean;
+  tutorialMode: boolean;
 }
 
 export interface GameStats {
@@ -44,6 +45,7 @@ function createDefaultSave(): SaveData {
       musicVolume: 0.7,
       sfxVolume: 0.8,
       showDebug: false,
+      tutorialMode: false,
     },
     stats: {
       totalAttempts: 0,

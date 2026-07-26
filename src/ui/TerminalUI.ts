@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MathEngine, ChallengeContext, EvaluationResult } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
+import { formatTutorialHint } from '../data/tutorial-hints';
 
 /**
  * Terminal state for UI rendering.
@@ -35,6 +36,7 @@ export class TerminalUI {
   private state: TerminalState = TerminalState.Closed;
   private currentChallenge: ChallengeContext | null = null;
   private lastResult: EvaluationResult | null = null;
+  private tutorialMode: boolean = false;
 
   // UI containers
   private container!: Phaser.GameObjects.Container;
@@ -62,6 +64,13 @@ export class TerminalUI {
     this.mathEngine = new MathEngine();
     this.createUI();
     this.hide();
+  }
+
+  /**
+   * Set whether tutorial mode is active.
+   */
+  setTutorialMode(enabled: boolean): void {
+    this.tutorialMode = enabled;
   }
 
   /**
@@ -404,12 +413,20 @@ export class TerminalUI {
   private updateDisplay(): void {
     if (!this.currentChallenge) return;
 
-    // Update prompt
-    this.promptText.setText(
-      `Objective: ${this.currentChallenge.objective}\n` +
+    // Build prompt text
+    let prompt = `Objective: ${this.currentChallenge.objective}\n` +
       `Concept: ${this.currentChallenge.concept}\n` +
-      `Allowed: ${this.currentChallenge.allowedOperations.join(' ')}`
-    );
+      `Allowed: ${this.currentChallenge.allowedOperations.join(' ')}`;
+
+    // Add tutorial hint if enabled
+    if (this.tutorialMode) {
+      const hint = formatTutorialHint(this.currentChallenge.id);
+      if (hint) {
+        prompt += '\n\n' + hint;
+      }
+    }
+
+    this.promptText.setText(prompt);
 
     // Update input with cursor
     const cursor = this.cursorBlink ? '█' : ' ';

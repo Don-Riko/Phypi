@@ -4,6 +4,7 @@ import { LevelLoader, LoadedLevel } from '../systems/LevelLoader';
 import { TEST_LEVEL } from '../data/levels/test-level';
 import { TerminalUI } from '../ui/TerminalUI';
 import { TrajectoryRenderer } from '../ui/TrajectoryRenderer';
+import { PauseMenu } from '../ui/PauseMenu';
 import { ChallengeContext } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
 
@@ -20,6 +21,7 @@ export class GameScene extends Phaser.Scene {
   private interactKey!: Phaser.Input.Keyboard.Key;
   private terminalUI!: TerminalUI;
   private trajectoryRenderer!: TrajectoryRenderer;
+  private pauseMenu!: PauseMenu;
 
   // HUD elements
   private energyBar!: Phaser.GameObjects.Graphics;
@@ -33,6 +35,7 @@ export class GameScene extends Phaser.Scene {
     this.levelLoader = new LevelLoader(this);
     this.terminalUI = new TerminalUI(this);
     this.trajectoryRenderer = new TrajectoryRenderer(this);
+    this.pauseMenu = new PauseMenu(this);
 
     this.createWorld();
     this.loadLevel();
@@ -45,6 +48,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(): void {
+    if (this.pauseMenu.isOpen()) return;
+
     // Don't process player input while terminal is open
     if (!this.terminalUI.isOpen()) {
       this.handlePlayerInput();
@@ -251,6 +256,7 @@ export class GameScene extends Phaser.Scene {
             targetPoints: [{ x: 5, y: 7 }],
             xRange: { min: -2, max: 10, step: 0.25 },
           };
+          this.terminalUI.setTutorialMode(this.pauseMenu.isTutorialMode());
           this.terminalUI.open(challenge);
           this.player.setEmotion(EmotionalState.Processing, 0);
         } else if (result.type === 'item') {
