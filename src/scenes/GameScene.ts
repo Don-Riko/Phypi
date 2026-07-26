@@ -257,6 +257,7 @@ export class GameScene extends Phaser.Scene {
             xRange: { min: -2, max: 10, step: 0.25 },
           };
           this.terminalUI.setTutorialMode(this.pauseMenu.isTutorialMode());
+          this.terminalUI.setPreviewOrigin(this.player.sprite.x + 20, this.player.sprite.y - 10);
           this.terminalUI.open(challenge);
           this.player.setEmotion(EmotionalState.Processing, 0);
         } else if (result.type === 'item') {

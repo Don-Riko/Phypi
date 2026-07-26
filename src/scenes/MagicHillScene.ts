@@ -240,25 +240,11 @@ export class MagicHillScene extends Phaser.Scene {
     EventBus.on(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
   }
 
-  private onSolutionValid(data: unknown): void {
-    const { result } = data as { challengeId: string; result: { trajectory: Array<{ x: number; y: number }> } };
+  private onSolutionValid(): void {
     this.challengesSolved++;
     this.player.setEmotion(EmotionalState.Success, 3000);
     this.showNotification(`Challenge solved! (${this.challengesSolved}/3)`, '#00ff66');
-
-    if (result.trajectory) {
-      for (const interactive of this.level.interactives) {
-        if (interactive.isPlayerNear && interactive.type === 'terminal') {
-          this.trajectoryRenderer.showTrajectory(
-            result.trajectory,
-            this.player.sprite.x + 30,
-            this.player.sprite.y,
-            12
-          );
-          break;
-        }
-      }
-    }
+    // Trajectory visualization handled by TerminalUI's drawConfirmedTrajectory
   }
 
   private onSolutionFailed(): void {
@@ -352,6 +338,7 @@ export class MagicHillScene extends Phaser.Scene {
           xRange: d.xRange as { min: number; max: number; step: number } ?? { min: 0, max: 10, step: 0.5 },
         };
         this.terminalUI.setTutorialMode(this.pauseMenu.isTutorialMode());
+        this.terminalUI.setPreviewOrigin(this.player.sprite.x + 20, this.player.sprite.y - 10);
         this.terminalUI.open(challenge);
         this.player.setEmotion(EmotionalState.Processing, 0);
       } else if (result.type === 'item') {

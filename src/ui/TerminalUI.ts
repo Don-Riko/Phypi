@@ -3,32 +3,21 @@ import { MathEngine, ChallengeContext, EvaluationResult } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
 import { formatTutorialHint } from '../data/tutorial-hints';
 
-/**
- * Terminal state for UI rendering.
- */
 export enum TerminalState {
   Closed = 'closed',
-  Opening = 'opening',
   Active = 'active',
   Processing = 'processing',
   ShowingResult = 'showing_result',
-  Closing = 'closing',
 }
 
 /**
- * TerminalUI - In-game mathematical terminal interface.
+ * TerminalUI - Bottom-1/3 terminal overlay with real-time trajectory preview.
  *
- * This is the primary interaction point between the player
- * and the Math Engine. It renders as a retro-style computer
- * overlay when activated.
+ * Layout: terminal occupies the bottom third of the screen so the player
+ * character (with blue processing eyes) remains visible in the game world above.
  *
- * Responsibilities:
- * - Display terminal overlay on screen
- * - Accept text input from DOM input element
- * - Send expressions to MathEngine
- * - Display results and feedback
- * - Visualize trajectories
- * - Emit events on completion
+ * Live Preview: as the player types, a turquoise trajectory at 45% opacity
+ * is rendered in the game world showing the projected path in real-time.
  */
 export class TerminalUI {
   private scene: Phaser.Scene;
@@ -38,7 +27,7 @@ export class TerminalUI {
   private lastResult: EvaluationResult | null = null;
   private tutorialMode: boolean = false;
 
-  // UI containers
+  // UI container (bottom 1/3)
   private container!: Phaser.GameObjects.Container;
   private background!: Phaser.GameObjects.Graphics;
   private titleText!: Phaser.GameObjects.Text;
@@ -47,96 +36,88 @@ export class TerminalUI {
   private feedbackText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
-  private trajectoryGraphics!: Phaser.GameObjects.Graphics;
 
-  // DOM input (hidden, captures keyboard)
-  private inputElement: HTMLInputElement | null = null;
+  // Live preview trajectory (drawn in world space)
+  private previewGraphics!: Phaser.GameObjects.Graphics;
+
+  // Input state
   private currentInput: string = '';
   private cursorBlink: boolean = true;
   private cursorTimer!: Phaser.Time.TimerEvent;
 
-  // Layout constants
-  private readonly WIDTH = 600;
-  private readonly HEIGHT = 400;
+  // Layout: bottom 1/3
+  private panelWidth: number;
+  private panelHeight: number;
+  private panelY: number;
+
+  // Preview origin (world position of the terminal object)
+  private previewOriginX: number = 0;
+  private previewOriginY: number = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.mathEngine = new MathEngine();
+
+    const { width, height } = scene.cameras.main;
+    this.panelWidth = width;
+    this.panelHeight = Math.floor(height / 3);
+    this.panelY = height - this.panelHeight;
+
     this.createUI();
     this.hide();
   }
 
-  /**
-   * Set whether tutorial mode is active.
-   */
   setTutorialMode(enabled: boolean): void {
     this.tutorialMode = enabled;
   }
 
   /**
-   * Open the terminal with a specific challenge.
+   * Set the world-space origin for the live trajectory preview.
    */
+  setPreviewOrigin(x: number, y: number): void {
+    this.previewOriginX = x;
+    this.previewOriginY = y;
+  }
+
   open(challenge: ChallengeContext): void {
     if (this.state !== TerminalState.Closed) return;
-
     this.currentChallenge = challenge;
     this.currentInput = '';
     this.lastResult = null;
     this.state = TerminalState.Active;
-
     this.show();
     this.updateDisplay();
     this.createInputHandler();
-
     EventBus.emit(GameEvents.TERMINAL_OPENED, { challengeId: challenge.id });
   }
 
-  /**
-   * Close the terminal.
-   */
   close(): void {
     if (this.state === TerminalState.Closed) return;
-
     this.state = TerminalState.Closed;
     this.hide();
     this.destroyInputHandler();
-    this.clearTrajectory();
-
-    EventBus.emit(GameEvents.TERMINAL_CLOSED, {
-      challengeId: this.currentChallenge?.id,
-    });
+    this.clearPreview();
+    EventBus.emit(GameEvents.TERMINAL_CLOSED, { challengeId: this.currentChallenge?.id });
   }
 
-  /**
-   * Check if terminal is currently open.
-   */
   isOpen(): boolean {
     return this.state !== TerminalState.Closed;
   }
 
-  /**
-   * Get the last evaluation result (for world response).
-   */
   getLastResult(): EvaluationResult | null {
     return this.lastResult;
   }
 
-  /**
-   * Update terminal state (call from scene update).
-   */
   update(): void {
     if (this.state === TerminalState.Closed) return;
     this.updateCursor();
   }
 
-  /**
-   * Create all UI elements for the terminal overlay.
-   */
   private createUI(): void {
-    const cx = this.scene.cameras.main.width / 2;
-    const cy = this.scene.cameras.main.height / 2;
+    const { width } = this.scene.cameras.main;
 
-    this.container = this.scene.add.container(cx, cy);
+    // Container positioned at the bottom 1/3
+    this.container = this.scene.add.container(0, this.panelY);
     this.container.setScrollFactor(0);
     this.container.setDepth(200);
 
@@ -145,55 +126,47 @@ export class TerminalUI {
     this.drawBackground();
     this.container.add(this.background);
 
-    // Title
-    this.titleText = this.scene.add.text(0, -this.HEIGHT / 2 + 20, '[ FUNCTION TERMINAL ]', {
-      fontFamily: 'monospace',
-      fontSize: '14px',
-      color: '#00ff88',
+    // Title (top-center of panel)
+    this.titleText = this.scene.add.text(width / 2, 12, '[ FUNCTION TERMINAL ]', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#00ff88',
     }).setOrigin(0.5, 0);
     this.container.add(this.titleText);
 
-    // Challenge prompt
-    this.promptText = this.scene.add.text(
-      -this.WIDTH / 2 + 20, -this.HEIGHT / 2 + 50,
-      '', { fontFamily: 'monospace', fontSize: '11px', color: '#aaaacc', wordWrap: { width: this.WIDTH - 40 } }
-    ).setOrigin(0, 0);
+    // Prompt (left side)
+    this.promptText = this.scene.add.text(16, 32, '', {
+      fontFamily: 'monospace', fontSize: '10px', color: '#aaaacc',
+      wordWrap: { width: width * 0.55 },
+    }).setOrigin(0, 0);
     this.container.add(this.promptText);
 
-    // Input display
-    this.inputText = this.scene.add.text(
-      -this.WIDTH / 2 + 20, 20,
-      '> ', { fontFamily: 'monospace', fontSize: '16px', color: '#00ff88' }
-    ).setOrigin(0, 0);
+    // Input line (centered-left, below prompt area)
+    this.inputText = this.scene.add.text(16, this.panelHeight - 50, '> ', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#00ff88',
+    }).setOrigin(0, 0);
     this.container.add(this.inputText);
 
-    // Feedback area
-    this.feedbackText = this.scene.add.text(
-      -this.WIDTH / 2 + 20, 60,
-      '', { fontFamily: 'monospace', fontSize: '11px', color: '#ffffff', wordWrap: { width: this.WIDTH - 40 } }
-    ).setOrigin(0, 0);
+    // Feedback (below input)
+    this.feedbackText = this.scene.add.text(16, this.panelHeight - 30, '', {
+      fontFamily: 'monospace', fontSize: '10px', color: '#ffffff',
+      wordWrap: { width: width * 0.6 },
+    }).setOrigin(0, 0);
     this.container.add(this.feedbackText);
 
-    // Score display
-    this.scoreText = this.scene.add.text(
-      this.WIDTH / 2 - 20, 60,
-      '', { fontFamily: 'monospace', fontSize: '10px', color: '#ffaa00', align: 'right' }
-    ).setOrigin(1, 0);
+    // Score (right side)
+    this.scoreText = this.scene.add.text(width - 16, 36, '', {
+      fontFamily: 'monospace', fontSize: '10px', color: '#ffaa00', align: 'right',
+    }).setOrigin(1, 0);
     this.container.add(this.scoreText);
 
-    // Hint text
-    this.hintText = this.scene.add.text(
-      0, this.HEIGHT / 2 - 30,
-      '[Enter] Submit  |  [Esc] Close', {
-        fontFamily: 'monospace', fontSize: '9px', color: '#666688',
-      }
-    ).setOrigin(0.5);
+    // Hint text (bottom-right)
+    this.hintText = this.scene.add.text(width - 16, this.panelHeight - 14, '[Enter] Submit  |  [Esc] Close', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#555577',
+    }).setOrigin(1, 1);
     this.container.add(this.hintText);
 
-    // Trajectory visualization area
-    this.trajectoryGraphics = this.scene.add.graphics();
-    this.trajectoryGraphics.setScrollFactor(0);
-    this.trajectoryGraphics.setDepth(201);
+    // Live preview graphics (drawn in world space, NOT scrollFactor 0)
+    this.previewGraphics = this.scene.add.graphics();
+    this.previewGraphics.setDepth(5);
 
     // Cursor blink timer
     this.cursorTimer = this.scene.time.addEvent({
@@ -205,29 +178,30 @@ export class TerminalUI {
 
   private drawBackground(): void {
     this.background.clear();
-    // Outer border
-    this.background.fillStyle(0x0a0a1a, 0.95);
-    this.background.fillRoundedRect(-this.WIDTH / 2, -this.HEIGHT / 2, this.WIDTH, this.HEIGHT, 8);
-    // Border line
-    this.background.lineStyle(2, 0x00ff88, 0.6);
-    this.background.strokeRoundedRect(-this.WIDTH / 2, -this.HEIGHT / 2, this.WIDTH, this.HEIGHT, 8);
-    // Inner screen area
-    this.background.fillStyle(0x001111, 0.8);
-    this.background.fillRect(-this.WIDTH / 2 + 10, -this.HEIGHT / 2 + 45, this.WIDTH - 20, this.HEIGHT - 90);
-    // Scan line effect
-    this.background.lineStyle(1, 0x003322, 0.15);
-    for (let y = -this.HEIGHT / 2 + 50; y < this.HEIGHT / 2 - 50; y += 4) {
-      this.background.lineBetween(-this.WIDTH / 2 + 15, y, this.WIDTH / 2 - 15, y);
+    const w = this.panelWidth;
+    const h = this.panelHeight;
+
+    // Main panel bg
+    this.background.fillStyle(0x0a0a1e, 0.92);
+    this.background.fillRect(0, 0, w, h);
+
+    // Top border glow
+    this.background.lineStyle(2, 0x00ff88, 0.5);
+    this.background.lineBetween(0, 0, w, 0);
+
+    // Subtle inner border
+    this.background.lineStyle(1, 0x1a3a2a, 0.4);
+    this.background.strokeRect(8, 28, w - 16, h - 44);
+
+    // Scan lines
+    this.background.lineStyle(1, 0x002211, 0.12);
+    for (let y = 30; y < h - 16; y += 3) {
+      this.background.lineBetween(10, y, w - 10, y);
     }
   }
 
-  /**
-   * Create DOM input handler for keyboard capture.
-   */
   private createInputHandler(): void {
-    // Use Phaser keyboard events for input
     if (!this.scene.input.keyboard) return;
-
     this.scene.input.keyboard.on('keydown', this.handleKeyDown, this);
   }
 
@@ -245,7 +219,6 @@ export class TerminalUI {
     }
 
     if (this.state === TerminalState.ShowingResult) {
-      // Any key in result state resets for new input
       if (event.key === 'Enter') {
         if (this.lastResult?.goalReached) {
           this.close();
@@ -254,7 +227,7 @@ export class TerminalUI {
           this.currentInput = '';
           this.feedbackText.setText('');
           this.scoreText.setText('');
-          this.clearTrajectory();
+          this.clearPreview();
           this.updateDisplay();
         }
       }
@@ -267,79 +240,119 @@ export class TerminalUI {
     } else if (event.key === 'Backspace') {
       this.currentInput = this.currentInput.slice(0, -1);
       this.updateDisplay();
+      this.updateLivePreview();
     } else if (event.key.length === 1 && this.isAllowedChar(event.key)) {
       this.currentInput += event.key;
       this.updateDisplay();
+      this.updateLivePreview();
     }
   }
 
   /**
-   * Submit the current expression for evaluation.
+   * Real-time trajectory preview as the player types.
+   * Draws in turquoise (0x00CED1) at 45% opacity in the game world.
    */
+  private updateLivePreview(): void {
+    this.previewGraphics.clear();
+    if (!this.currentChallenge || this.currentInput.trim() === '') return;
+
+    try {
+      // Use MathEngine to evaluate and get trajectory
+      const result = this.mathEngine.evaluate(this.currentInput, {
+        ...this.currentChallenge,
+        id: '__preview__', // Don't count as real attempt
+      });
+
+      // Undo the attempt count for preview
+      this.mathEngine.resetAttempts('__preview__');
+
+      if (!result.valid || !result.trajectory || result.trajectory.length < 2) return;
+
+      const points = result.trajectory;
+      const scale = 15;
+      const ox = this.previewOriginX;
+      const oy = this.previewOriginY;
+
+      // Draw preview path in turquoise at 45% opacity
+      this.previewGraphics.lineStyle(2.5, 0x00CED1, 0.45);
+      this.previewGraphics.beginPath();
+
+      for (let i = 0; i < points.length; i++) {
+        const wx = ox + points[i].x * scale;
+        const wy = oy - points[i].y * scale; // Y inverted
+        if (i === 0) {
+          this.previewGraphics.moveTo(wx, wy);
+        } else {
+          this.previewGraphics.lineTo(wx, wy);
+        }
+      }
+      this.previewGraphics.strokePath();
+
+      // Draw dots along the preview path
+      this.previewGraphics.fillStyle(0x00CED1, 0.35);
+      const step = Math.max(1, Math.floor(points.length / 8));
+      for (let i = 0; i < points.length; i += step) {
+        const wx = ox + points[i].x * scale;
+        const wy = oy - points[i].y * scale;
+        this.previewGraphics.fillCircle(wx, wy, 3);
+      }
+
+      // Draw target markers
+      if (this.currentChallenge.targetPoints) {
+        this.previewGraphics.fillStyle(0xff4444, 0.6);
+        for (const t of this.currentChallenge.targetPoints) {
+          const tx = ox + t.x * scale;
+          const ty = oy - t.y * scale;
+          this.previewGraphics.fillCircle(tx, ty, 5);
+          this.previewGraphics.lineStyle(1, 0xff4444, 0.4);
+          this.previewGraphics.strokeCircle(tx, ty, 8);
+        }
+      }
+    } catch {
+      // Expression not valid yet — no preview (silent)
+    }
+  }
+
   private submitExpression(): void {
     if (!this.currentChallenge || this.currentInput.trim() === '') return;
 
     this.state = TerminalState.Processing;
     this.updateDisplay();
 
-    // Simulate brief processing delay for feel
     this.scene.time.delayedCall(300, () => {
       const result = this.mathEngine.evaluate(this.currentInput, this.currentChallenge!);
       this.lastResult = result;
       this.state = TerminalState.ShowingResult;
       this.showResult(result);
 
-      // Emit appropriate event
       if (result.goalReached) {
-        EventBus.emit(GameEvents.SOLUTION_VALID, {
-          challengeId: this.currentChallenge!.id,
-          result,
-        });
+        EventBus.emit(GameEvents.SOLUTION_VALID, { challengeId: this.currentChallenge!.id, result });
       } else {
-        EventBus.emit(GameEvents.SOLUTION_FAILED, {
-          challengeId: this.currentChallenge!.id,
-          result,
-        });
+        EventBus.emit(GameEvents.SOLUTION_FAILED, { challengeId: this.currentChallenge!.id, result });
       }
     });
   }
 
-  /**
-   * Display evaluation result.
-   */
   private showResult(result: EvaluationResult): void {
-    // Feedback message
-    const colorMap = {
-      success: '#00ff66',
-      partial: '#ffaa00',
-      hint: '#4488ff',
-      error: '#ff4444',
-    };
+    const colorMap = { success: '#00ff66', partial: '#ffaa00', hint: '#4488ff', error: '#ff4444' };
     const color = colorMap[result.feedback.type];
     this.feedbackText.setColor(color);
-    let feedbackStr = result.feedback.message;
-    if (result.feedback.details) {
-      feedbackStr += '\n' + result.feedback.details;
-    }
-    this.feedbackText.setText(feedbackStr);
+    let msg = result.feedback.message;
+    if (result.feedback.details) msg += '  —  ' + result.feedback.details;
+    this.feedbackText.setText(msg);
 
-    // Score display (only if valid)
     if (result.valid && result.score.overall > 0) {
       this.scoreText.setText(
-        `Accuracy: ${result.score.accuracy}%\n` +
-        `Efficiency: ${result.score.efficiency}%\n` +
-        `Creativity: ${result.score.creativity}%\n` +
-        `─────────\n` +
-        `Overall: ${result.score.overall}%`
+        `Accuracy: ${result.score.accuracy}%  |  Efficiency: ${result.score.efficiency}%  |  ` +
+        `Creativity: ${result.score.creativity}%  |  Overall: ${result.score.overall}%`
       );
     }
 
-    // Visualize trajectory
+    // Show confirmed trajectory in full green
     if (result.trajectory && result.trajectory.length > 0) {
-      this.drawTrajectory(result.trajectory);
+      this.drawConfirmedTrajectory(result.trajectory);
     }
 
-    // Update hint text
     if (result.goalReached) {
       this.hintText.setText('[Enter] Complete  |  [Esc] Close');
       this.hintText.setColor('#00ff88');
@@ -350,85 +363,55 @@ export class TerminalUI {
   }
 
   /**
-   * Draw trajectory visualization in the terminal.
+   * Draw the confirmed (submitted) trajectory in solid green.
    */
-  private drawTrajectory(points: Array<{ x: number; y: number }>): void {
-    this.trajectoryGraphics.clear();
+  private drawConfirmedTrajectory(points: Array<{ x: number; y: number }>): void {
+    this.previewGraphics.clear();
+    const scale = 15;
+    const ox = this.previewOriginX;
+    const oy = this.previewOriginY;
 
-    const cx = this.scene.cameras.main.width / 2;
-    const cy = this.scene.cameras.main.height / 2;
-    const graphX = cx - this.WIDTH / 2 + 30;
-    const graphY = cy - this.HEIGHT / 2 + 100;
-    const graphW = this.WIDTH / 2 - 50;
-    const graphH = 120;
-
-    // Find data bounds
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const p of points) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
-    }
-    const rangeX = maxX - minX || 1;
-    const rangeY = maxY - minY || 1;
-
-    // Draw axes
-    this.trajectoryGraphics.lineStyle(1, 0x334455, 0.6);
-    this.trajectoryGraphics.lineBetween(graphX, graphY + graphH, graphX + graphW, graphY + graphH);
-    this.trajectoryGraphics.lineBetween(graphX, graphY, graphX, graphY + graphH);
-
-    // Draw trajectory curve
-    this.trajectoryGraphics.lineStyle(2, 0x00ff88, 0.9);
-    this.trajectoryGraphics.beginPath();
+    // Solid path
+    this.previewGraphics.lineStyle(3, 0x00ff88, 0.85);
+    this.previewGraphics.beginPath();
     for (let i = 0; i < points.length; i++) {
-      const px = graphX + ((points[i].x - minX) / rangeX) * graphW;
-      const py = graphY + graphH - ((points[i].y - minY) / rangeY) * graphH;
-      if (i === 0) {
-        this.trajectoryGraphics.moveTo(px, py);
-      } else {
-        this.trajectoryGraphics.lineTo(px, py);
-      }
+      const wx = ox + points[i].x * scale;
+      const wy = oy - points[i].y * scale;
+      if (i === 0) this.previewGraphics.moveTo(wx, wy);
+      else this.previewGraphics.lineTo(wx, wy);
     }
-    this.trajectoryGraphics.strokePath();
+    this.previewGraphics.strokePath();
 
-    // Draw target points if available
+    // Endpoint marker
+    const last = points[points.length - 1];
+    this.previewGraphics.fillStyle(0x00ff88, 0.9);
+    this.previewGraphics.fillCircle(ox + last.x * scale, oy - last.y * scale, 5);
+
+    // Target markers
     if (this.currentChallenge?.targetPoints) {
-      this.trajectoryGraphics.fillStyle(0xff4444, 1);
+      this.previewGraphics.fillStyle(0xff4444, 0.8);
       for (const t of this.currentChallenge.targetPoints) {
-        const tx = graphX + ((t.x - minX) / rangeX) * graphW;
-        const ty = graphY + graphH - ((t.y - minY) / rangeY) * graphH;
-        this.trajectoryGraphics.fillCircle(tx, ty, 4);
+        this.previewGraphics.fillCircle(ox + t.x * scale, oy - t.y * scale, 5);
       }
     }
   }
 
-  private clearTrajectory(): void {
-    this.trajectoryGraphics.clear();
+  private clearPreview(): void {
+    this.previewGraphics.clear();
   }
 
-  /**
-   * Update the input display with cursor.
-   */
   private updateDisplay(): void {
     if (!this.currentChallenge) return;
 
-    // Build prompt text
     let prompt = `Objective: ${this.currentChallenge.objective}\n` +
-      `Concept: ${this.currentChallenge.concept}\n` +
-      `Allowed: ${this.currentChallenge.allowedOperations.join(' ')}`;
+      `Concept: ${this.currentChallenge.concept}  |  Allowed: ${this.currentChallenge.allowedOperations.join(' ')}`;
 
-    // Add tutorial hint if enabled
     if (this.tutorialMode) {
       const hint = formatTutorialHint(this.currentChallenge.id);
-      if (hint) {
-        prompt += '\n\n' + hint;
-      }
+      if (hint) prompt += '\n\n' + hint;
     }
-
     this.promptText.setText(prompt);
 
-    // Update input with cursor
     const cursor = this.cursorBlink ? '█' : ' ';
     if (this.state === TerminalState.Processing) {
       this.inputText.setText('> Calculating...');
@@ -446,37 +429,28 @@ export class TerminalUI {
     }
   }
 
-  /**
-   * Check if a character is allowed in mathematical input.
-   */
   private isAllowedChar(char: string): boolean {
     return /[0-9a-zA-Z+\-*/^().= ]/.test(char);
   }
 
   private show(): void {
     this.container.setVisible(true);
-    this.trajectoryGraphics.setVisible(true);
+    this.previewGraphics.setVisible(true);
   }
 
   private hide(): void {
     this.container.setVisible(false);
-    this.trajectoryGraphics.setVisible(false);
+    this.previewGraphics.setVisible(false);
     this.feedbackText.setText('');
     this.scoreText.setText('');
     this.inputText.setText('> ');
-    this.clearTrajectory();
+    this.clearPreview();
   }
 
-  /**
-   * Destroy all UI elements.
-   */
   destroy(): void {
     this.destroyInputHandler();
-    if (this.inputElement) {
-      this.inputElement.remove();
-    }
     this.cursorTimer.destroy();
     this.container.destroy();
-    this.trajectoryGraphics.destroy();
+    this.previewGraphics.destroy();
   }
 }
