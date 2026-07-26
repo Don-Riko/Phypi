@@ -3,13 +3,27 @@ import Phaser from 'phaser';
 /**
  * PreloadScene - Handles loading of all game assets before gameplay begins.
  * Loads real pixel art PNG sprites from assets/sprites/.
+ *
+ * Handles re-entry gracefully: if assets are already cached,
+ * skips loading and transitions immediately.
  */
 export class PreloadScene extends Phaser.Scene {
+  private nextScene: string = 'MagicHillScene';
+
   constructor() {
     super({ key: 'PreloadScene' });
   }
 
+  init(data?: { nextScene?: string }): void {
+    this.nextScene = data?.nextScene ?? 'MagicHillScene';
+  }
+
   preload(): void {
+    // If assets are already loaded (re-entry), skip loading entirely
+    if (this.textures.exists('phyp1_idle')) {
+      return;
+    }
+
     const { width, height } = this.cameras.main;
 
     // Loading UI
@@ -79,19 +93,18 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('energy_icon', '/assets/sprites/ui/energy_icon.png');
   }
 
-  create(data?: { nextScene?: string }): void {
-    // Create animations from loaded spritesheets
+  create(): void {
     this.createAnimations();
-
-    const target = data?.nextScene ?? 'MagicHillScene';
-    this.scene.start(target);
+    this.scene.start(this.nextScene);
   }
 
   /**
-   * Define all player animations from spritesheets.
+   * Define player animations (safe to call multiple times).
    */
   private createAnimations(): void {
-    // Idle animation
+    // Only create if they don't exist yet (animations are global)
+    if (this.anims.exists('player_idle')) return;
+
     this.anims.create({
       key: 'player_idle',
       frames: this.anims.generateFrameNumbers('phyp1_idle', { start: 0, end: 3 }),
@@ -99,7 +112,6 @@ export class PreloadScene extends Phaser.Scene {
       repeat: -1,
     });
 
-    // Walk animation
     this.anims.create({
       key: 'player_walk',
       frames: this.anims.generateFrameNumbers('phyp1_walk', { start: 0, end: 3 }),
@@ -107,7 +119,6 @@ export class PreloadScene extends Phaser.Scene {
       repeat: -1,
     });
 
-    // Jump (single frame, but still create as anim for consistency)
     this.anims.create({
       key: 'player_jump',
       frames: [{ key: 'phyp1_jump', frame: 0 }],
