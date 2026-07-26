@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Player, EmotionalState } from '../entities/Player';
+import { Drone, DroneMode } from '../entities/Drone';
 import { LevelLoader, LoadedLevel } from '../systems/LevelLoader';
 import { MAGIC_HILL_LEVEL } from '../data/levels/magic-hill';
 import { TerminalUI } from '../ui/TerminalUI';
@@ -41,6 +42,8 @@ export class MagicHillScene extends Phaser.Scene {
   private hatCollected: boolean = false;
   private cinematicActive: boolean = false;
   private lastActivatedCheckpoint: string | null = null;
+  private drone!: Drone;
+  private solvedTrajectories: Phaser.GameObjects.Graphics[] = [];
 
   // HUD
   private energyBar!: Phaser.GameObjects.Graphics;
@@ -82,6 +85,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.createBackground();
     this.loadLevel();
     this.createPlayer();
+    this.drone = new Drone(this, 0, 0);
 
     this.createDeathBox();
     this.setupCamera();
@@ -122,6 +126,8 @@ export class MagicHillScene extends Phaser.Scene {
     this.updateWorldObjects();
     this.terminalUI.update();
     this.trajectoryRenderer.update();
+    this.drone.update();
+    this.checkDroneBoarding();
     this.updateHUD();
   }
 
@@ -373,11 +379,97 @@ export class MagicHillScene extends Phaser.Scene {
     EventBus.on(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
   }
 
-  private onSolutionValid(): void {
+  private onSolutionValid(data: unknown): void {
+    const { result, challengeId } = data as {
+      challengeId: string;
+      result: { trajectory: Array<{ x: number; y: number }>; goalReached: boolean };
+    };
+
     this.challengesSolved++;
     this.player.setEmotion(EmotionalState.Success, 3000);
-    this.showNotification(`Challenge solved! (${this.challengesSolved}/3)`, '#00ff66');
-    // Trajectory visualization handled by TerminalUI's drawConfirmedTrajectory
+    this.showNotification(`Challenge solved! (${this.challengesSolved}/3) — Drone incoming!`, '#00ff66');
+
+    // Find the terminal that was solved to get drone config
+    const terminalConfig = MAGIC_HILL_LEVEL.interactives?.find(
+      i => i.type === 'terminal' && i.data && (i.data.challenge as string) === challengeId
+    );
+
+    if (terminalConfig && terminalConfig.data && result.trajectory && result.trajectory.length > 1) {
+      const droneMode = (terminalConfig.data.droneMode as DroneMode) ?? 'hook';
+      const targetY = (terminalConfig.data.droneTargetY as number) ?? this.player.sprite.y;
+      const scale = 15;
+      const originX = this.player.sprite.x + 20;
+      const originY = this.player.sprite.y;
+
+      // Convert math trajectory to world-space path
+      const worldPath = result.trajectory.map(p => ({
+        x: originX + p.x * scale,
+        y: originY - p.y * scale,
+      }));
+
+      // Draw permanent trajectory line (stays as guide)
+      this.drawPermanentTrajectory(worldPath);
+
+      // Spawn drone after brief delay
+      this.time.delayedCall(1000, () => {
+        this.drone.activate(
+          worldPath[0].x,
+          worldPath[0].y,
+          worldPath,
+          droneMode,
+          targetY,
+          () => {
+            this.player.setEmotion(EmotionalState.Success, 1500);
+            this.showNotification('Transport complete!', '#00ff88');
+          }
+        );
+        this.showNotification('Drone ready! Walk to it to board.', '#00ffaa');
+      });
+    }
+  }
+
+  /**
+   * Draw a permanent trajectory path in the world (stays after solving).
+   */
+  private drawPermanentTrajectory(worldPath: Array<{ x: number; y: number }>): void {
+    const g = this.add.graphics();
+    g.setDepth(3);
+
+    // Solid green line
+    g.lineStyle(2, 0x00ff88, 0.6);
+    g.beginPath();
+    for (let i = 0; i < worldPath.length; i++) {
+      if (i === 0) g.moveTo(worldPath[i].x, worldPath[i].y);
+      else g.lineTo(worldPath[i].x, worldPath[i].y);
+    }
+    g.strokePath();
+
+    // Dots along path
+    g.fillStyle(0x00ff88, 0.4);
+    const step = Math.max(1, Math.floor(worldPath.length / 12));
+    for (let i = 0; i < worldPath.length; i += step) {
+      g.fillCircle(worldPath[i].x, worldPath[i].y, 3);
+    }
+
+    this.solvedTrajectories.push(g);
+  }
+
+  /**
+   * Check if player is near the drone and auto-board.
+   */
+  private checkDroneBoarding(): void {
+    if (!this.drone.isReadyToBoard()) return;
+
+    const dist = Phaser.Math.Distance.Between(
+      this.player.sprite.x, this.player.sprite.y,
+      this.drone.sprite.x, this.drone.sprite.y
+    );
+
+    if (dist < 50) {
+      this.drone.startTransport(this.player.sprite);
+      this.player.setEmotion(EmotionalState.Processing, 0);
+      this.showNotification('Transporting...', '#4488ff');
+    }
   }
 
   private onSolutionFailed(): void {
