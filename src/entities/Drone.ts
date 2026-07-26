@@ -46,6 +46,10 @@ export class Drone {
   // Dimensions (2:1 ratio)
   private readonly WIDTH = 48;
   private readonly HEIGHT = 24;
+  private readonly MIN_CLEARANCE = 36; // Min height above path (player height + margin)
+
+  // Proximity sensor visual
+  private sensorGraphics!: Phaser.GameObjects.Graphics;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene;
@@ -66,6 +70,10 @@ export class Drone {
     // Hook/cable line
     this.hookGraphics = scene.add.graphics();
     this.hookGraphics.setDepth(14);
+
+    // Proximity sensor visual
+    this.sensorGraphics = scene.add.graphics();
+    this.sensorGraphics.setDepth(13);
 
     // Placeholder body reference for physics (not used directly)
     this.body = this.bodyGraphics;
@@ -142,32 +150,33 @@ export class Drone {
       return;
     }
 
-    // Follow path
+    // Follow path — drone maintains MIN_CLEARANCE above the trajectory
     if (this.pathIndex < this.path.length) {
       const target = this.path[this.pathIndex];
-      const dx = target.x - this.sprite.x;
-      const dy = target.y - (this.sprite.y + 20); // Drone flies above the path
+      // Drone flies at MIN_CLEARANCE above the path point
+      const targetX = target.x;
+      const targetY = target.y - this.MIN_CLEARANCE;
 
+      const dx = targetX - this.sprite.x;
+      const dy = targetY - this.sprite.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       if (dist < this.speed * 2) {
         this.pathIndex++;
       } else {
-        // Move toward current target point
         const nx = dx / dist;
         const ny = dy / dist;
         this.sprite.x += nx * this.speed;
         this.sprite.y += ny * this.speed;
       }
 
-      // Move carried player
       this.updateCarriedPlayer();
     } else {
-      // Arrived at destination
       this.arrivedAtTarget();
     }
 
     this.updateHookVisual();
+    this.updateSensor();
   }
 
   /**
@@ -185,6 +194,7 @@ export class Drone {
     this.isMoving = false;
     this.sprite.setVisible(false);
     this.hookGraphics.clear();
+    this.sensorGraphics.clear();
     this.carriedPlayer = null;
   }
 
@@ -276,6 +286,34 @@ export class Drone {
     this.hookGraphics.fillCircle(this.carriedPlayer.x, this.carriedPlayer.y - 16, 3);
   }
 
+  /**
+   * Draw proximity sensor field below the drone.
+   * Shows clearance zone to reinforce the "safe height" concept.
+   */
+  private updateSensor(): void {
+    this.sensorGraphics.clear();
+    if (!this.isActive) return;
+
+    const x = this.sprite.x;
+    const y = this.sprite.y;
+
+    // Sensor cone/field below drone
+    this.sensorGraphics.lineStyle(1, 0x00ff66, 0.25);
+
+    // Two angled lines forming a detection cone
+    this.sensorGraphics.lineBetween(x - 12, y + this.HEIGHT / 2, x - 20, y + this.MIN_CLEARANCE + 10);
+    this.sensorGraphics.lineBetween(x + 12, y + this.HEIGHT / 2, x + 20, y + this.MIN_CLEARANCE + 10);
+
+    // Horizontal scan line at clearance distance
+    this.sensorGraphics.lineStyle(1, 0x00ff66, 0.15);
+    this.sensorGraphics.lineBetween(x - 22, y + this.MIN_CLEARANCE, x + 22, y + this.MIN_CLEARANCE);
+
+    // Pulsing dot at center bottom
+    const pulse = (Math.sin(Date.now() * 0.005) + 1) * 0.3;
+    this.sensorGraphics.fillStyle(0x00ff66, 0.2 + pulse);
+    this.sensorGraphics.fillCircle(x, y + this.MIN_CLEARANCE, 3);
+  }
+
   private drawBody(): void {
     const g = this.bodyGraphics;
     g.clear();
@@ -348,5 +386,6 @@ export class Drone {
   destroy(): void {
     this.sprite.destroy();
     this.hookGraphics.destroy();
+    this.sensorGraphics.destroy();
   }
 }

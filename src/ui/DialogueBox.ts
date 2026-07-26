@@ -287,6 +287,24 @@ export class DialogueBox {
       g.fillStyle(0xff4444, 1);
       g.fillRect(x + 14, y + 22, 4, 4);
       g.fillRect(x + s - 18, y + 22, 4, 4);
+    } else if (speaker.toLowerCase().includes('drone')) {
+      // Drone avatar (wide body, green eyes, turbines)
+      g.fillStyle(0x3a3a5a, 1);
+      g.fillRect(x + 4, y + 12, s - 8, s / 2 - 4);
+      // Screen
+      g.fillStyle(0x000000, 1);
+      g.fillRect(x + 12, y + 14, s - 24, s / 2 - 10);
+      // Green blinking eyes
+      g.fillStyle(0x00ff66, 1);
+      g.fillRect(x + 15, y + 18, 4, 4);
+      g.fillRect(x + s - 19, y + 18, 4, 4);
+      // Turbine fire
+      g.fillStyle(0xff8800, 0.8);
+      g.fillRect(x + 6, y + 12 + s / 2 - 4, 4, 5);
+      g.fillRect(x + s - 10, y + 12 + s / 2 - 4, 4, 5);
+      // Label
+      g.fillStyle(0x00ff66, 0.3);
+      g.fillRect(x + 4, y + 10, s - 8, 2);
     } else {
       // Generic NPC avatar (transmission/system)
       g.fillStyle(0x1a2a3a, 1);

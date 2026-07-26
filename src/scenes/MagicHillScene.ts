@@ -410,7 +410,7 @@ export class MagicHillScene extends Phaser.Scene {
       // Draw permanent trajectory line (stays as guide)
       this.drawPermanentTrajectory(worldPath);
 
-      // Spawn drone after brief delay
+      // Spawn drone after brief delay with dialogue
       this.time.delayedCall(1000, () => {
         this.drone.activate(
           worldPath[0].x,
@@ -423,7 +423,28 @@ export class MagicHillScene extends Phaser.Scene {
             this.showNotification('Transport complete!', '#00ff88');
           }
         );
-        this.showNotification('Drone ready! Walk to it to board.', '#00ffaa');
+
+        // Drone introduces itself via dialogue
+        const messages: DialogueMessage[] = [
+          {
+            speaker: 'Drone-X1',
+            text: 'System dispatch received. Transport unit online. Trajectory locked.',
+            side: 'left',
+          },
+          {
+            speaker: 'Phy-P1',
+            text: 'Ally detected... Ready to board.',
+            side: 'right',
+          },
+          {
+            speaker: 'Drone-X1',
+            text: droneMode === 'hook'
+              ? 'Hook mode engaged. Approach for extraction.'
+              : 'Platform mode active. Board when ready.',
+            side: 'left',
+          },
+        ];
+        this.dialogueBox.showDialogue(messages);
       });
     }
   }
@@ -435,23 +456,89 @@ export class MagicHillScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.setDepth(3);
 
-    // Solid green line
-    g.lineStyle(2, 0x00ff88, 0.6);
+    // Extend trajectory beyond data points (project to "infinity")
+    const extendedPath = this.extendTrajectory(worldPath, 800);
+
+    // Main trajectory line (solid green)
+    g.lineStyle(2.5, 0x00ff88, 0.6);
     g.beginPath();
-    for (let i = 0; i < worldPath.length; i++) {
-      if (i === 0) g.moveTo(worldPath[i].x, worldPath[i].y);
-      else g.lineTo(worldPath[i].x, worldPath[i].y);
+    for (let i = 0; i < extendedPath.length; i++) {
+      if (i === 0) g.moveTo(extendedPath[i].x, extendedPath[i].y);
+      else g.lineTo(extendedPath[i].x, extendedPath[i].y);
     }
     g.strokePath();
 
-    // Dots along path
+    // Fading extension tail (the part beyond original data)
+    if (extendedPath.length > worldPath.length) {
+      g.lineStyle(1.5, 0x00ff88, 0.2);
+      g.beginPath();
+      g.moveTo(worldPath[worldPath.length - 1].x, worldPath[worldPath.length - 1].y);
+      for (let i = worldPath.length; i < extendedPath.length; i++) {
+        g.lineTo(extendedPath[i].x, extendedPath[i].y);
+      }
+      g.strokePath();
+    }
+
+    // Dots along the main path
     g.fillStyle(0x00ff88, 0.4);
     const step = Math.max(1, Math.floor(worldPath.length / 12));
     for (let i = 0; i < worldPath.length; i += step) {
       g.fillCircle(worldPath[i].x, worldPath[i].y, 3);
     }
 
+    // Direction arrows along the path
+    g.fillStyle(0x00ff88, 0.3);
+    const arrowStep = Math.max(1, Math.floor(worldPath.length / 5));
+    for (let i = arrowStep; i < worldPath.length - 1; i += arrowStep) {
+      const dx = worldPath[i + 1].x - worldPath[i].x;
+      const dy = worldPath[i + 1].y - worldPath[i].y;
+      const angle = Math.atan2(dy, dx);
+      const ax = worldPath[i].x + Math.cos(angle) * 5;
+      const ay = worldPath[i].y + Math.sin(angle) * 5;
+      g.fillTriangle(
+        ax, ay,
+        ax - Math.cos(angle - 0.5) * 6, ay - Math.sin(angle - 0.5) * 6,
+        ax - Math.cos(angle + 0.5) * 6, ay - Math.sin(angle + 0.5) * 6
+      );
+    }
+
     this.solvedTrajectories.push(g);
+  }
+
+  /**
+   * Extend a trajectory by extrapolating from the last segment.
+   * Projects the curve forward so it visually continues "to infinity".
+   */
+  private extendTrajectory(
+    path: Array<{ x: number; y: number }>,
+    extraPixels: number
+  ): Array<{ x: number; y: number }> {
+    if (path.length < 2) return path;
+
+    const extended = [...path];
+    const last = path[path.length - 1];
+    const prev = path[path.length - 2];
+
+    // Direction of last segment
+    const dx = last.x - prev.x;
+    const dy = last.y - prev.y;
+    const segLen = Math.sqrt(dx * dx + dy * dy);
+    if (segLen === 0) return extended;
+
+    const nx = dx / segLen;
+    const ny = dy / segLen;
+
+    // Project forward in steps
+    const stepSize = 10;
+    const steps = Math.floor(extraPixels / stepSize);
+    for (let i = 1; i <= steps; i++) {
+      extended.push({
+        x: last.x + nx * stepSize * i,
+        y: last.y + ny * stepSize * i,
+      });
+    }
+
+    return extended;
   }
 
   /**
