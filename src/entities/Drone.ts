@@ -2,26 +2,20 @@ import Phaser from 'phaser';
 
 /**
  * Transport mode for the drone.
- * - hook: carries player underneath (for arcs/curves)
- * - platform: player stands on top (for straight lines)
  */
 export type DroneMode = 'hook' | 'platform';
 
 /**
- * Drone - Allied transport entity that follows solved trajectories.
+ * Drone - Allied transport entity.
  *
- * Appearance: 2:1 ratio (wider than tall), same face as Phy-P1 but
- * with blinking green eyes. Has turbine fire animation below.
+ * Simplified approach: uses Phaser tweens for reliable movement.
+ * The drone appears near the player, picks them up, and flies
+ * directly to the destination checkpoint using a tween path.
  *
- * Behavior:
- * - Spawns at trajectory start after terminal is solved
- * - Follows the trajectory path point by point
- * - hook mode: carries player via cable to target ground
- * - platform mode: player rides on top, jumps off at target
+ * Appearance: 2:1 ratio body, green blinking eyes, turbine fire.
  */
 export class Drone {
   public sprite: Phaser.GameObjects.Container;
-  public body: Phaser.GameObjects.Graphics;
   public isActive: boolean = false;
   public mode: DroneMode = 'hook';
 
@@ -29,190 +23,135 @@ export class Drone {
   private bodyGraphics!: Phaser.GameObjects.Graphics;
   private fireGraphics!: Phaser.GameObjects.Graphics;
   private hookGraphics!: Phaser.GameObjects.Graphics;
+  private sensorGraphics!: Phaser.GameObjects.Graphics;
   private eyeBlink: boolean = false;
   private blinkTimer: number = 0;
   private fireFrame: number = 0;
 
-  // Path following
-  private path: Array<{ x: number; y: number }> = [];
-  private pathIndex: number = 0;
-  private speed: number = 4; // pixels per frame
+  // Transport state
   private isMoving: boolean = false;
-  private onArrival?: () => void;
-
-  // Player reference for transport
   private carriedPlayer: Phaser.Physics.Arcade.Sprite | null = null;
+  private onArrival?: () => void;
+  private destinationX: number = 0;
+  private destinationY: number = 0;
 
-  // Dimensions (2:1 ratio)
+  // Dimensions
   private readonly WIDTH = 48;
   private readonly HEIGHT = 24;
-  private readonly MIN_CLEARANCE = 36; // Min height above path (player height + margin)
+  private readonly MIN_CLEARANCE = 36;
 
-  // Proximity sensor visual
-  private sensorGraphics!: Phaser.GameObjects.Graphics;
-
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene) {
     this.scene = scene;
 
-    // Container holds all drone visuals
-    this.sprite = scene.add.container(x, y);
+    this.sprite = scene.add.container(0, 0);
     this.sprite.setDepth(15);
     this.sprite.setVisible(false);
 
-    // Main body
     this.bodyGraphics = scene.add.graphics();
     this.sprite.add(this.bodyGraphics);
 
-    // Turbine fire
     this.fireGraphics = scene.add.graphics();
     this.sprite.add(this.fireGraphics);
 
-    // Hook/cable line
     this.hookGraphics = scene.add.graphics();
     this.hookGraphics.setDepth(14);
 
-    // Proximity sensor visual
     this.sensorGraphics = scene.add.graphics();
     this.sensorGraphics.setDepth(13);
-
-    // Placeholder body reference for physics (not used directly)
-    this.body = this.bodyGraphics;
 
     this.drawBody();
   }
 
   /**
-   * Activate the drone at a position with a trajectory to follow.
-   * @param startX World X start
-   * @param startY World Y start
-   * @param trajectory Array of world-space points (shape guide)
-   * @param mode 'hook' (carry below) or 'platform' (ride on top)
-   * @param destinationX Final destination X (next checkpoint)
-   * @param destinationY Final destination Y (next checkpoint ground)
-   * @param onArrival Callback when drone reaches the end
+   * Activate drone: appears above player, waits for boarding.
    */
   activate(
-    startX: number,
-    startY: number,
-    trajectory: Array<{ x: number; y: number }>,
+    playerX: number,
+    playerY: number,
     mode: DroneMode,
-    destinationX: number,
-    destinationY: number,
+    destX: number,
+    destY: number,
     onArrival?: () => void
   ): void {
     this.mode = mode;
-    this.pathIndex = 0;
+    this.destinationX = destX;
+    this.destinationY = destY - 40; // Land slightly above platform
+    this.onArrival = onArrival;
     this.isActive = true;
     this.isMoving = false;
-    this.onArrival = onArrival;
+    this.carriedPlayer = null;
 
-    // Build path: follow trajectory shape, but END at the real checkpoint destination
-    // Clamp all points so drone never exceeds destination height (no overshooting)
-    const minY = Math.min(startY, destinationY) - 50; // Allow 50px above destination max
-    const sampled = this.samplePath(trajectory, 15).map(p => ({
-      x: p.x,
-      y: Math.max(minY, p.y), // Clamp: don't go higher than destination - 50
-    }));
-
-    // Trim points that go backwards or overshoot past destination X
-    const clampedPath: Array<{ x: number; y: number }> = [];
-    for (const p of sampled) {
-      clampedPath.push(p);
-      // If we've passed the destination X, stop adding intermediate points
-      if (Math.abs(p.x - destinationX) < 30 && Math.abs(p.y - destinationY) < 60) {
-        break;
-      }
-    }
-
-    // Final point is always the exact destination
-    clampedPath.push({ x: destinationX, y: destinationY });
-
-    this.path = clampedPath;
-
-    // Position at start
-    this.sprite.setPosition(startX, startY - 30);
+    // Drone appears above the player
+    const spawnX = playerX + 60;
+    const spawnY = playerY - 120;
+    this.sprite.setPosition(spawnX, spawnY - 80);
+    this.sprite.setAlpha(1);
     this.sprite.setVisible(true);
 
-    // Entry animation: fly in from above
+    // Fly in animation
     this.scene.tweens.add({
       targets: this.sprite,
-      y: startY - (mode === 'hook' ? 40 : 20),
-      duration: 800,
+      x: playerX + 30,
+      y: playerY - 60,
+      duration: 1200,
       ease: 'Sine.easeOut',
+    });
+  }
+
+  /**
+   * Start transport: pick up player and fly to destination.
+   */
+  startTransport(player: Phaser.Physics.Arcade.Sprite): void {
+    if (this.isMoving) return;
+    this.carriedPlayer = player;
+    this.isMoving = true;
+
+    // Disable player physics
+    const body = player.body as Phaser.Physics.Arcade.Body;
+    body.allowGravity = false;
+    player.setVelocity(0, 0);
+
+    // Tween the drone to the destination — guaranteed arrival
+    this.scene.tweens.add({
+      targets: this.sprite,
+      x: this.destinationX,
+      y: this.destinationY - this.MIN_CLEARANCE,
+      duration: 3000,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        // Keep player attached during flight
+        if (this.carriedPlayer) {
+          if (this.mode === 'hook') {
+            this.carriedPlayer.setPosition(this.sprite.x, this.sprite.y + 50);
+          } else {
+            this.carriedPlayer.setPosition(this.sprite.x, this.sprite.y - 20);
+          }
+          this.carriedPlayer.setVelocity(0, 0);
+        }
+      },
       onComplete: () => {
-        this.isMoving = false; // Wait for player to board
+        this.arrivedAtTarget();
       },
     });
   }
 
   /**
-   * Start moving along the path (called when player boards).
+   * Check if drone is ready to board (visible and waiting).
    */
-  startTransport(player: Phaser.Physics.Arcade.Sprite): void {
-    this.carriedPlayer = player;
-    this.isMoving = true;
-    this.pathIndex = 0;
-
-    // Disable player gravity while being carried
-    (player.body as Phaser.Physics.Arcade.Body).allowGravity = false;
-    player.setVelocity(0, 0);
+  isReadyToBoard(): boolean {
+    return this.isActive && !this.isMoving && this.carriedPlayer === null;
   }
 
   /**
-   * Update drone each frame.
+   * Update per frame (animation only).
    */
   update(): void {
     if (!this.isActive) return;
-
     this.updateAnimation();
-
-    if (!this.isMoving) {
-      this.updateHookVisual();
-      return;
-    }
-
-    // Follow path — drone maintains MIN_CLEARANCE above the trajectory
-    // Clamp within world bounds (never go above Y=20 or below world height)
-    if (this.pathIndex < this.path.length) {
-      const target = this.path[this.pathIndex];
-      const targetX = target.x;
-      // Clamp Y: drone never goes above Y=20 (viewport top margin)
-      const targetY = Math.max(20, target.y - this.MIN_CLEARANCE);
-
-      const dx = targetX - this.sprite.x;
-      const dy = targetY - this.sprite.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      if (dist < this.speed * 3) {
-        this.pathIndex++;
-      } else {
-        const moveSpeed = Math.min(this.speed, dist * 0.08);
-        this.sprite.x += (dx / dist) * moveSpeed;
-        this.sprite.y += (dy / dist) * moveSpeed;
-      }
-
-      // Clamp drone position within level bounds
-      this.sprite.y = Math.max(20, this.sprite.y);
-
-      this.updateCarriedPlayer();
-    } else {
-      this.arrivedAtTarget();
-    }
-
     this.updateHookVisual();
     this.updateSensor();
   }
 
-  /**
-   * Check if drone is ready for player to board.
-   */
-  isReadyToBoard(): boolean {
-    return this.isActive && !this.isMoving && this.pathIndex === 0;
-  }
-
-  /**
-   * Deactivate and hide the drone.
-   */
   deactivate(): void {
     this.isActive = false;
     this.isMoving = false;
@@ -222,69 +161,22 @@ export class Drone {
     this.carriedPlayer = null;
   }
 
-  // ═══════════════════════════════════════════
-  // PRIVATE
-  // ═══════════════════════════════════════════
-
-  /**
-   * Sample a path to a maximum number of evenly-spaced waypoints.
-   * This ensures smooth movement regardless of how many points the math generates.
-   */
-  private samplePath(
-    original: Array<{ x: number; y: number }>,
-    maxPoints: number
-  ): Array<{ x: number; y: number }> {
-    if (original.length <= maxPoints) return [...original];
-
-    const step = (original.length - 1) / (maxPoints - 1);
-    const sampled: Array<{ x: number; y: number }> = [];
-
-    for (let i = 0; i < maxPoints; i++) {
-      const idx = Math.min(Math.floor(i * step), original.length - 1);
-      sampled.push(original[idx]);
-    }
-
-    return sampled;
-  }
-
-  private updateCarriedPlayer(): void {
-    if (!this.carriedPlayer) return;
-
-    if (this.mode === 'hook') {
-      // Player hangs below drone via hook
-      this.carriedPlayer.setPosition(this.sprite.x, this.sprite.y + 50);
-      this.carriedPlayer.setVelocity(0, 0);
-    } else {
-      // Player rides on top of drone
-      this.carriedPlayer.setPosition(this.sprite.x, this.sprite.y - 20);
-      this.carriedPlayer.setVelocity(0, 0);
-    }
-  }
-
   private arrivedAtTarget(): void {
     this.isMoving = false;
 
     if (this.carriedPlayer) {
-      // Release player
-      (this.carriedPlayer.body as Phaser.Physics.Arcade.Body).allowGravity = true;
-
-      if (this.mode === 'platform') {
-        // Give a small upward velocity so player can jump off
-        this.carriedPlayer.setVelocityY(-100);
-      } else {
-        // Drop gently
-        this.carriedPlayer.setVelocityY(50);
-      }
-
+      // Release player onto the platform
+      const body = this.carriedPlayer.body as Phaser.Physics.Arcade.Body;
+      body.allowGravity = true;
+      // Place player at destination ground level
+      this.carriedPlayer.setPosition(this.destinationX, this.destinationY);
+      this.carriedPlayer.setVelocity(0, 0);
       this.carriedPlayer = null;
     }
 
-    // Callback
-    if (this.onArrival) {
-      this.onArrival();
-    }
+    if (this.onArrival) this.onArrival();
 
-    // Drone flies away after short delay
+    // Drone flies away
     this.scene.time.delayedCall(500, () => {
       this.scene.tweens.add({
         targets: this.sprite,
@@ -298,7 +190,6 @@ export class Drone {
   }
 
   private updateAnimation(): void {
-    // Eye blink (every ~2s)
     this.blinkTimer += 16;
     if (this.blinkTimer > 2000) {
       this.eyeBlink = !this.eyeBlink;
@@ -307,10 +198,7 @@ export class Drone {
       }
       this.blinkTimer = 0;
     }
-
-    // Fire animation
     this.fireFrame = (this.fireFrame + 1) % 4;
-
     this.drawBody();
     this.drawFire();
   }
@@ -319,22 +207,15 @@ export class Drone {
     this.hookGraphics.clear();
     if (!this.carriedPlayer || this.mode !== 'hook') return;
 
-    // Draw cable from drone to player
     this.hookGraphics.lineStyle(2, 0x888899, 0.8);
     this.hookGraphics.lineBetween(
       this.sprite.x, this.sprite.y + this.HEIGHT / 2,
       this.carriedPlayer.x, this.carriedPlayer.y - 16
     );
-
-    // Hook point
     this.hookGraphics.fillStyle(0xaaaacc, 1);
     this.hookGraphics.fillCircle(this.carriedPlayer.x, this.carriedPlayer.y - 16, 3);
   }
 
-  /**
-   * Draw proximity sensor field below the drone.
-   * Shows clearance zone to reinforce the "safe height" concept.
-   */
   private updateSensor(): void {
     this.sensorGraphics.clear();
     if (!this.isActive) return;
@@ -342,20 +223,14 @@ export class Drone {
     const x = this.sprite.x;
     const y = this.sprite.y;
 
-    // Sensor cone/field below drone
-    this.sensorGraphics.lineStyle(1, 0x00ff66, 0.25);
+    this.sensorGraphics.lineStyle(1, 0x00ff66, 0.2);
+    this.sensorGraphics.lineBetween(x - 10, y + this.HEIGHT / 2, x - 16, y + this.MIN_CLEARANCE);
+    this.sensorGraphics.lineBetween(x + 10, y + this.HEIGHT / 2, x + 16, y + this.MIN_CLEARANCE);
+    this.sensorGraphics.lineStyle(1, 0x00ff66, 0.12);
+    this.sensorGraphics.lineBetween(x - 18, y + this.MIN_CLEARANCE, x + 18, y + this.MIN_CLEARANCE);
 
-    // Two angled lines forming a detection cone
-    this.sensorGraphics.lineBetween(x - 12, y + this.HEIGHT / 2, x - 20, y + this.MIN_CLEARANCE + 10);
-    this.sensorGraphics.lineBetween(x + 12, y + this.HEIGHT / 2, x + 20, y + this.MIN_CLEARANCE + 10);
-
-    // Horizontal scan line at clearance distance
-    this.sensorGraphics.lineStyle(1, 0x00ff66, 0.15);
-    this.sensorGraphics.lineBetween(x - 22, y + this.MIN_CLEARANCE, x + 22, y + this.MIN_CLEARANCE);
-
-    // Pulsing dot at center bottom
-    const pulse = (Math.sin(Date.now() * 0.005) + 1) * 0.3;
-    this.sensorGraphics.fillStyle(0x00ff66, 0.2 + pulse);
+    const pulse = (Math.sin(Date.now() * 0.005) + 1) * 0.2;
+    this.sensorGraphics.fillStyle(0x00ff66, 0.15 + pulse);
     this.sensorGraphics.fillCircle(x, y + this.MIN_CLEARANCE, 3);
   }
 
@@ -365,20 +240,15 @@ export class Drone {
     const w = this.WIDTH;
     const h = this.HEIGHT;
 
-    // Main body (2:1 ratio, dark metal)
     g.fillStyle(0x3a3a5a, 1);
     g.fillRect(-w / 2, -h / 2, w, h);
-
-    // Top highlight
     g.fillStyle(0x5a5a7a, 1);
     g.fillRect(-w / 2, -h / 2, w, 3);
-
-    // Side panels
     g.fillStyle(0x2a2a4a, 1);
     g.fillRect(-w / 2, -h / 2, 4, h);
     g.fillRect(w / 2 - 4, -h / 2, 4, h);
 
-    // Screen/face area (center)
+    // Face
     g.fillStyle(0x000000, 1);
     g.fillRect(-12, -h / 2 + 4, 24, h - 8);
 
@@ -393,7 +263,7 @@ export class Drone {
       g.fillRect(3, -1, 5, 2);
     }
 
-    // Turbine housings (left and right)
+    // Turbine housings
     g.fillStyle(0x444466, 1);
     g.fillRect(-w / 2 - 4, 2, 8, 8);
     g.fillRect(w / 2 - 4, 2, 8, 8);
@@ -404,24 +274,18 @@ export class Drone {
     g.clear();
     const w = this.WIDTH;
 
-    // Turbine fire (animated)
     const fireColors = [0xff6600, 0xff8800, 0xffaa00, 0xffcc00];
     const color = fireColors[this.fireFrame];
     const fireH = 4 + (this.fireFrame % 2) * 3;
 
-    // Left turbine fire
     g.fillStyle(color, 0.8);
     g.fillRect(-w / 2 - 2, this.HEIGHT / 2, 4, fireH);
+    g.fillRect(w / 2 - 2, this.HEIGHT / 2, 4, fireH);
+
     g.fillStyle(0xff4400, 0.5);
     g.fillRect(-w / 2 - 1, this.HEIGHT / 2 + fireH, 2, 3);
-
-    // Right turbine fire
-    g.fillStyle(color, 0.8);
-    g.fillRect(w / 2 - 2, this.HEIGHT / 2, 4, fireH);
-    g.fillStyle(0xff4400, 0.5);
     g.fillRect(w / 2 - 1, this.HEIGHT / 2 + fireH, 2, 3);
 
-    // Center glow (subtle)
     if (this.isMoving) {
       g.fillStyle(0x00ff66, 0.2);
       g.fillRect(-6, this.HEIGHT / 2, 12, 2 + this.fireFrame);

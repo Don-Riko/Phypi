@@ -85,7 +85,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.createBackground();
     this.loadLevel();
     this.createPlayer();
-    this.drone = new Drone(this, 0, 0);
+    this.drone = new Drone(this);
 
     this.createDeathBox();
     this.setupCamera();
@@ -420,9 +420,8 @@ export class MagicHillScene extends Phaser.Scene {
       // Spawn drone after brief delay with dialogue
       this.time.delayedCall(1000, () => {
         this.drone.activate(
-          worldPath[0].x,
-          worldPath[0].y,
-          worldPath,
+          this.player.sprite.x,
+          this.player.sprite.y,
           droneMode,
           destinationX,
           destinationY,
