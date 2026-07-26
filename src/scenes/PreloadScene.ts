@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 /**
  * PreloadScene - Handles loading of all game assets before gameplay begins.
- * Displays a loading bar and transitions to GameScene when complete.
+ * Loads real pixel art PNG sprites from assets/sprites/.
  */
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -19,9 +19,9 @@ export class PreloadScene extends Phaser.Scene {
 
     const progressBar = this.add.graphics();
 
-    const loadingText = this.add.text(width / 2, height / 2 - 50, 'Loading...', {
+    const loadingText = this.add.text(width / 2, height / 2 - 50, 'Loading assets...', {
       fontFamily: 'monospace',
-      fontSize: '16px',
+      fontSize: '14px',
       color: '#ffffff',
     }).setOrigin(0.5);
 
@@ -45,62 +45,74 @@ export class PreloadScene extends Phaser.Scene {
       percentText.destroy();
     });
 
-    // Generate placeholder textures programmatically
-    this.createPlaceholderTextures();
+    // === Load Player Sprites ===
+    this.load.spritesheet('phyp1_idle', '/assets/sprites/player/phyp1_idle.png', {
+      frameWidth: 32, frameHeight: 32,
+    });
+    this.load.spritesheet('phyp1_walk', '/assets/sprites/player/phyp1_walk.png', {
+      frameWidth: 32, frameHeight: 32,
+    });
+    this.load.image('phyp1_jump', '/assets/sprites/player/phyp1_jump.png');
+    this.load.image('phyp1_normal', '/assets/sprites/player/phyp1_normal.png');
+    this.load.image('phyp1_alert', '/assets/sprites/player/phyp1_alert.png');
+    this.load.image('phyp1_danger', '/assets/sprites/player/phyp1_danger.png');
+    this.load.image('phyp1_confused', '/assets/sprites/player/phyp1_confused.png');
+    this.load.image('phyp1_success', '/assets/sprites/player/phyp1_success.png');
+    this.load.image('phyp1_processing', '/assets/sprites/player/phyp1_processing.png');
+
+    // === Load World Tiles ===
+    this.load.image('platform', '/assets/sprites/world/platform.png');
+    this.load.image('ground', '/assets/sprites/world/ground.png');
+    this.load.image('magic_platform', '/assets/sprites/world/magic_platform.png');
+    this.load.image('spike', '/assets/sprites/world/spike.png');
+
+    // === Load Objects ===
+    this.load.image('terminal', '/assets/sprites/objects/terminal.png');
+    this.load.image('energy_orb', '/assets/sprites/objects/energy_orb.png');
+    this.load.image('magic_hat', '/assets/sprites/objects/magic_hat.png');
+    this.load.image('checkpoint', '/assets/sprites/objects/checkpoint.png');
+    this.load.image('checkpoint_active', '/assets/sprites/objects/checkpoint_active.png');
+
+    // === Load UI Sprites ===
+    this.load.image('star_filled', '/assets/sprites/ui/star_filled.png');
+    this.load.image('star_empty', '/assets/sprites/ui/star_empty.png');
+    this.load.image('energy_icon', '/assets/sprites/ui/energy_icon.png');
   }
 
   create(data?: { nextScene?: string }): void {
+    // Create animations from loaded spritesheets
+    this.createAnimations();
+
     const target = data?.nextScene ?? 'MagicHillScene';
     this.scene.start(target);
   }
 
   /**
-   * Creates placeholder textures for development.
-   * These will be replaced with actual pixel art assets later.
+   * Define all player animations from spritesheets.
    */
-  private createPlaceholderTextures(): void {
-    // Player placeholder (cube robot - 32x32)
-    const playerGraphics = this.make.graphics({ x: 0, y: 0 });
-    playerGraphics.fillStyle(0x4a4a6a, 1);
-    playerGraphics.fillRect(0, 0, 32, 32);
-    // Screen face
-    playerGraphics.fillStyle(0x000000, 1);
-    playerGraphics.fillRect(4, 4, 24, 16);
-    // Eyes (white - normal state)
-    playerGraphics.fillStyle(0xffffff, 1);
-    playerGraphics.fillRect(8, 8, 6, 6);
-    playerGraphics.fillRect(18, 8, 6, 6);
-    playerGraphics.generateTexture('player', 32, 32);
-    playerGraphics.destroy();
+  private createAnimations(): void {
+    // Idle animation
+    this.anims.create({
+      key: 'player_idle',
+      frames: this.anims.generateFrameNumbers('phyp1_idle', { start: 0, end: 3 }),
+      frameRate: 4,
+      repeat: -1,
+    });
 
-    // Platform tile (32x32)
-    const platformGraphics = this.make.graphics({ x: 0, y: 0 });
-    platformGraphics.fillStyle(0x5a5a7a, 1);
-    platformGraphics.fillRect(0, 0, 32, 32);
-    platformGraphics.lineStyle(1, 0x7a7a9a, 1);
-    platformGraphics.strokeRect(0, 0, 32, 32);
-    // Top edge highlight
-    platformGraphics.fillStyle(0x8a8aaa, 1);
-    platformGraphics.fillRect(0, 0, 32, 4);
-    platformGraphics.generateTexture('platform', 32, 32);
-    platformGraphics.destroy();
+    // Walk animation
+    this.anims.create({
+      key: 'player_walk',
+      frames: this.anims.generateFrameNumbers('phyp1_walk', { start: 0, end: 3 }),
+      frameRate: 8,
+      repeat: -1,
+    });
 
-    // Ground tile (32x32)
-    const groundGraphics = this.make.graphics({ x: 0, y: 0 });
-    groundGraphics.fillStyle(0x3a3a5a, 1);
-    groundGraphics.fillRect(0, 0, 32, 32);
-    groundGraphics.lineStyle(1, 0x4a4a6a, 0.5);
-    groundGraphics.strokeRect(0, 0, 32, 32);
-    groundGraphics.fillStyle(0x4a4a6a, 1);
-    groundGraphics.fillRect(0, 0, 32, 4);
-    groundGraphics.generateTexture('ground', 32, 32);
-    groundGraphics.destroy();
-
-    // Background tile (32x32)
-    const bgGraphics = this.make.graphics({ x: 0, y: 0 });
-    bgGraphics.fillStyle(0x1a1a2e, 1);
-    bgGraphics.fillRect(0, 0, 32, 32);
-    bgGraphics.generateTexture('background', 32, 32);
-    bgGraphics.destroy();
+    // Jump (single frame, but still create as anim for consistency)
+    this.anims.create({
+      key: 'player_jump',
+      frames: [{ key: 'phyp1_jump', frame: 0 }],
+      frameRate: 1,
+      repeat: 0,
+    });
   }
 }

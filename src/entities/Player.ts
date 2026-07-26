@@ -89,23 +89,24 @@ export class Player {
   private symbolText: Phaser.GameObjects.Text;
   private emotionTimer?: Phaser.Time.TimerEvent;
 
-  // Idle animation timer
-  private blinkTimer: number = 0;
-  private isBlinking: boolean = false;
+  // Animation handled by Phaser spritesheet system
 
   constructor(scene: Phaser.Scene, x: number, y: number, config?: Partial<PlayerConfig>) {
     this.scene = scene;
     this.config = { ...DEFAULT_CONFIG, ...config };
     this.energy = this.config.maxEnergy;
 
-    // Create the physics sprite
-    this.sprite = scene.physics.add.sprite(x, y, 'player');
+    // Create the physics sprite (uses loaded spritesheet)
+    this.sprite = scene.physics.add.sprite(x, y, 'phyp1_idle');
     this.sprite.setBounce(this.config.bounce);
     this.sprite.setCollideWorldBounds(true);
     this.sprite.setDragX(this.config.drag);
     this.sprite.setDepth(10);
 
-    // Screen overlay graphics (follows sprite)
+    // Play idle animation
+    this.sprite.play('player_idle');
+
+    // Screen overlay graphics (emotion indicator, follows sprite)
     this.screenGraphics = scene.add.graphics();
     this.screenGraphics.setDepth(11);
 
@@ -223,11 +224,12 @@ export class Player {
   }
 
   /**
-   * Determine movement state based on physics body.
+   * Determine movement state based on physics body and update animation.
    */
   private updateMovementState(): void {
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
     const onGround = body.blocked.down || body.touching.down;
+    const prevState = this.movementState;
 
     if (!onGround) {
       this.movementState = body.velocity.y < 0 ? MovementState.Jumping : MovementState.Falling;
@@ -236,37 +238,39 @@ export class Player {
     } else {
       this.movementState = MovementState.Idle;
     }
+
+    // Update animation only on state change
+    if (prevState !== this.movementState) {
+      switch (this.movementState) {
+        case MovementState.Idle:
+          this.sprite.play('player_idle', true);
+          break;
+        case MovementState.Walking:
+          this.sprite.play('player_walk', true);
+          break;
+        case MovementState.Jumping:
+        case MovementState.Falling:
+          this.sprite.play('player_jump', true);
+          break;
+      }
+    }
   }
 
   /**
-   * Update the robot's screen display based on current state.
+   * Update the robot's visual indicators based on current emotional state.
    */
   private updateVisuals(): void {
     const x = this.sprite.x;
     const y = this.sprite.y;
 
-    // Clear and redraw screen overlay
+    // Clear and redraw overlay
     this.screenGraphics.clear();
 
-    // Robot body outline glow based on emotion
+    // Emotion glow border around the robot
     const color = EMOTION_COLORS[this.emotionalState];
-    this.screenGraphics.lineStyle(1, color, 0.6);
-    this.screenGraphics.strokeRect(x - 16, y - 16, 32, 32);
-
-    // Screen area (inner display)
-    this.screenGraphics.fillStyle(0x000000, 0.8);
-    this.screenGraphics.fillRect(x - 12, y - 12, 24, 14);
-
-    // Eyes with emotion color
-    if (!this.isBlinking) {
-      this.screenGraphics.fillStyle(color, 1);
-      this.screenGraphics.fillRect(x - 8, y - 8, 5, 5);
-      this.screenGraphics.fillRect(x + 3, y - 8, 5, 5);
-    } else {
-      // Blinking - thin line
-      this.screenGraphics.fillStyle(color, 1);
-      this.screenGraphics.fillRect(x - 8, y - 6, 5, 2);
-      this.screenGraphics.fillRect(x + 3, y - 6, 5, 2);
+    if (this.emotionalState !== EmotionalState.Normal) {
+      this.screenGraphics.lineStyle(2, color, 0.5);
+      this.screenGraphics.strokeRect(x - 17, y - 17, 34, 34);
     }
 
     // Update symbol text position and content
@@ -277,22 +281,11 @@ export class Player {
   }
 
   /**
-   * Simple idle animation: periodic blinking.
+   * Idle animation is now handled by the spritesheet animation.
    */
   private updateIdleAnimation(): void {
-    if (this.movementState === MovementState.Idle) {
-      this.blinkTimer += this.scene.game.loop.delta;
-      if (this.blinkTimer > 3000) {
-        this.isBlinking = true;
-        this.scene.time.delayedCall(150, () => {
-          this.isBlinking = false;
-        });
-        this.blinkTimer = 0;
-      }
-    } else {
-      this.blinkTimer = 0;
-      this.isBlinking = false;
-    }
+    // Sprite-based animation handles blinking via frames.
+    // No additional logic needed now that we use real sprites.
   }
 
   /**
