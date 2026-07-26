@@ -1,14 +1,12 @@
 import Phaser from 'phaser';
 
 /**
- * PreloadScene - Loads game assets and transitions to gameplay.
- *
- * Handles both first-load and re-entry gracefully.
- * If assets are already cached, transitions immediately.
+ * PreloadScene - Loads game assets on first run, transitions immediately on re-entry.
  */
 export class PreloadScene extends Phaser.Scene {
   private nextScene: string = 'MagicHillScene';
   private sceneData: Record<string, unknown> = {};
+  private assetsLoaded: boolean = false;
 
   constructor() {
     super({ key: 'PreloadScene' });
@@ -20,13 +18,13 @@ export class PreloadScene extends Phaser.Scene {
     if (data?.continueFromCheckpoint) {
       this.sceneData.continueFromCheckpoint = true;
     }
+    // Check if we already loaded assets before
+    this.assetsLoaded = this.textures.exists('platform');
   }
 
   preload(): void {
-    // Skip loading if assets already cached (re-entry from menu)
-    if (this.textures.exists('platform')) {
-      return;
-    }
+    // If assets already loaded, skip entirely — create() will fire immediately
+    if (this.assetsLoaded) return;
 
     this.showLoadingUI();
     this.loadAllAssets();
@@ -34,6 +32,7 @@ export class PreloadScene extends Phaser.Scene {
 
   create(): void {
     this.ensureAnimations();
+    // Transition to gameplay
     this.scene.start(this.nextScene, this.sceneData);
   }
 
@@ -60,16 +59,17 @@ export class PreloadScene extends Phaser.Scene {
       progressBar.fillRect(width / 2 - 150, height / 2 - 15, 300 * value, 30);
       percentText.setText(`${Math.round(value * 100)}%`);
     });
+
+    this.load.on('complete', () => {
+      progressBar.destroy();
+      progressBox.destroy();
+    });
   }
 
   private loadAllAssets(): void {
-    // Player sprites
-    this.load.spritesheet('phyp1_idle', '/assets/sprites/player/phyp1_idle.png', {
-      frameWidth: 32, frameHeight: 32,
-    });
-    this.load.spritesheet('phyp1_walk', '/assets/sprites/player/phyp1_walk.png', {
-      frameWidth: 32, frameHeight: 32,
-    });
+    // Player
+    this.load.spritesheet('phyp1_idle', '/assets/sprites/player/phyp1_idle.png', { frameWidth: 32, frameHeight: 32 });
+    this.load.spritesheet('phyp1_walk', '/assets/sprites/player/phyp1_walk.png', { frameWidth: 32, frameHeight: 32 });
     this.load.image('phyp1_jump', '/assets/sprites/player/phyp1_jump.png');
     this.load.image('phyp1_normal', '/assets/sprites/player/phyp1_normal.png');
     this.load.image('phyp1_alert', '/assets/sprites/player/phyp1_alert.png');
@@ -78,7 +78,7 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('phyp1_success', '/assets/sprites/player/phyp1_success.png');
     this.load.image('phyp1_processing', '/assets/sprites/player/phyp1_processing.png');
 
-    // World tiles
+    // World
     this.load.image('platform', '/assets/sprites/world/platform.png');
     this.load.image('ground', '/assets/sprites/world/ground.png');
     this.load.image('magic_platform', '/assets/sprites/world/magic_platform.png');

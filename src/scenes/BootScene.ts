@@ -118,7 +118,7 @@ export class BootScene extends Phaser.Scene {
    * Continue from saved checkpoint.
    */
   private continueGame(): void {
-    this.scene.start('PreloadScene', { nextScene: 'MagicHillScene', continueFromCheckpoint: true });
+    this.goToScene('MagicHillScene', { continueFromCheckpoint: true });
   }
 
   /**
@@ -126,10 +126,23 @@ export class BootScene extends Phaser.Scene {
    */
   private startNewGame(): void {
     SaveManager.clearCheckpointState();
-    this.startLevel('MagicHillScene');
+    this.goToScene('MagicHillScene');
   }
 
   private startLevel(sceneKey: string): void {
-    this.scene.start('PreloadScene', { nextScene: sceneKey });
+    this.goToScene(sceneKey);
+  }
+
+  /**
+   * Navigate to a scene. If assets are already loaded, skip PreloadScene.
+   */
+  private goToScene(sceneKey: string, data?: Record<string, unknown>): void {
+    if (this.textures.exists('platform')) {
+      // Assets already cached — go directly
+      this.scene.start(sceneKey, data);
+    } else {
+      // First time — load assets via PreloadScene
+      this.scene.start('PreloadScene', { nextScene: sceneKey, ...data });
+    }
   }
 }
