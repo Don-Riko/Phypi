@@ -74,6 +74,18 @@ const EMOTION_SYMBOLS: Record<EmotionalState, string> = {
 };
 
 /**
+ * Texture keys for each emotional state (loaded PNG files).
+ */
+const EMOTION_TEXTURES: Record<EmotionalState, string> = {
+  [EmotionalState.Normal]: 'phyp1_normal',
+  [EmotionalState.Alert]: 'phyp1_alert',
+  [EmotionalState.Danger]: 'phyp1_danger',
+  [EmotionalState.Confused]: 'phyp1_confused',
+  [EmotionalState.Success]: 'phyp1_success',
+  [EmotionalState.Processing]: 'phyp1_processing',
+};
+
+/**
  * Player - Main character entity for Phy-P1.
  * A cube-shaped robot with emotional display screen and physics-based movement.
  *
@@ -185,10 +197,12 @@ export class Player {
 
   /**
    * Set the emotional state with optional auto-revert duration.
+   * Changes the sprite texture to match the emotion.
    * @param state The new emotional state
    * @param duration Optional ms before reverting to Normal (0 = permanent)
    */
   setEmotion(state: EmotionalState, duration: number = 0): void {
+    const prevState = this.emotionalState;
     this.emotionalState = state;
 
     // Clear existing timer
@@ -197,10 +211,23 @@ export class Player {
       this.emotionTimer = undefined;
     }
 
+    // Update sprite texture to match emotion
+    if (state !== EmotionalState.Normal) {
+      // Stop animation and show static emotion texture
+      this.sprite.stop();
+      const textureKey = EMOTION_TEXTURES[state];
+      if (textureKey) {
+        this.sprite.setTexture(textureKey);
+      }
+    } else if (prevState !== EmotionalState.Normal) {
+      // Returning to normal — resume movement animation
+      this.refreshMovementAnimation();
+    }
+
     // Auto-revert after duration
     if (duration > 0) {
       this.emotionTimer = this.scene.time.delayedCall(duration, () => {
-        this.emotionalState = EmotionalState.Normal;
+        this.setEmotion(EmotionalState.Normal);
       });
     }
   }
@@ -236,6 +263,12 @@ export class Player {
     // Camera shake on damage
     this.scene.cameras.main.shake(150, 0.005 * amount);
 
+    // Flash red tint on hit
+    this.sprite.setTint(0xff3333);
+    this.scene.time.delayedCall(200, () => {
+      this.sprite.clearTint();
+    });
+
     if (this.hp <= 0) {
       this.isDead = true;
       return true;
@@ -248,6 +281,9 @@ export class Player {
    */
   heal(amount: number): void {
     this.hp = Math.min(this.maxHP, this.hp + amount);
+    if (amount >= 2) {
+      this.setEmotion(EmotionalState.Success, 800);
+    }
   }
 
   /**
@@ -287,20 +323,32 @@ export class Player {
       this.movementState = MovementState.Idle;
     }
 
+    // Only update sprite animation when emotion is Normal
+    // (non-Normal emotions use static texture)
+    if (this.emotionalState !== EmotionalState.Normal) return;
+
     // Update animation only on state change
     if (prevState !== this.movementState) {
-      switch (this.movementState) {
-        case MovementState.Idle:
-          this.sprite.play('player_idle', true);
-          break;
-        case MovementState.Walking:
-          this.sprite.play('player_walk', true);
-          break;
-        case MovementState.Jumping:
-        case MovementState.Falling:
-          this.sprite.play('player_jump', true);
-          break;
-      }
+      this.refreshMovementAnimation();
+    }
+  }
+
+  /**
+   * Apply the correct animation based on current movement state.
+   * Called when returning to Normal emotion or when movement changes.
+   */
+  private refreshMovementAnimation(): void {
+    switch (this.movementState) {
+      case MovementState.Idle:
+        this.sprite.play('player_idle', true);
+        break;
+      case MovementState.Walking:
+        this.sprite.play('player_walk', true);
+        break;
+      case MovementState.Jumping:
+      case MovementState.Falling:
+        this.sprite.play('player_jump', true);
+        break;
     }
   }
 
