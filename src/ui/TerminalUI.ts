@@ -11,13 +11,20 @@ export enum TerminalState {
 }
 
 /**
- * TerminalUI - Bottom-1/3 terminal overlay with real-time trajectory preview.
+ * TerminalUI - Bottom-1/3 retro terminal with separated output/input areas.
  *
- * Layout: terminal occupies the bottom third of the screen so the player
- * character (with blue processing eyes) remains visible in the game world above.
+ * Layout (bottom 1/3 of screen):
+ * ┌──────────────────────────────────────────┐
+ * │ RESPONSE AREA (objective + feedback)     │
+ * ├──────────────────────────────────────────┤
+ * │ INPUT AREA (> expression█)               │
+ * │ [Enter] Submit | [Tab] Close             │
+ * └──────────────────────────────────────────┘
  *
- * Live Preview: as the player types, a turquoise trajectory at 45% opacity
- * is rendered in the game world showing the projected path in real-time.
+ * Tutorial hints appear in a separate floating panel (top-right)
+ * so they never overlap terminal content.
+ *
+ * Close key: [Tab] (Esc is reserved for pause menu)
  */
 export class TerminalUI {
   private scene: Phaser.Scene;
@@ -27,30 +34,43 @@ export class TerminalUI {
   private lastResult: EvaluationResult | null = null;
   private tutorialMode: boolean = false;
 
-  // UI container (bottom 1/3)
+  // Main terminal container (bottom 1/3)
   private container!: Phaser.GameObjects.Container;
-  private background!: Phaser.GameObjects.Graphics;
-  private titleText!: Phaser.GameObjects.Text;
-  private promptText!: Phaser.GameObjects.Text;
-  private inputText!: Phaser.GameObjects.Text;
+  private bgGraphics!: Phaser.GameObjects.Graphics;
+
+  // Response area elements
+  private responseLabel!: Phaser.GameObjects.Text;
+  private objectiveText!: Phaser.GameObjects.Text;
   private feedbackText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
-  private hintText!: Phaser.GameObjects.Text;
 
-  // Live preview trajectory (drawn in world space)
+  // Input area elements
+  private inputLabel!: Phaser.GameObjects.Text;
+  private inputText!: Phaser.GameObjects.Text;
+  private controlsText!: Phaser.GameObjects.Text;
+
+  // Tutorial hint panel (separate floating panel, top-right)
+  private hintContainer!: Phaser.GameObjects.Container;
+  private hintBg!: Phaser.GameObjects.Graphics;
+  private hintTitle!: Phaser.GameObjects.Text;
+  private hintBody!: Phaser.GameObjects.Text;
+
+  // Live preview (world space)
   private previewGraphics!: Phaser.GameObjects.Graphics;
 
-  // Input state
+  // State
   private currentInput: string = '';
   private cursorBlink: boolean = true;
   private cursorTimer!: Phaser.Time.TimerEvent;
 
-  // Layout: bottom 1/3
-  private panelWidth: number;
-  private panelHeight: number;
+  // Layout
+  private panelW: number;
+  private panelH: number;
   private panelY: number;
+  private responseH: number;
+  private inputH: number;
 
-  // Preview origin (world position of the terminal object)
+  // Preview origin
   private previewOriginX: number = 0;
   private previewOriginY: number = 0;
 
@@ -59,11 +79,15 @@ export class TerminalUI {
     this.mathEngine = new MathEngine();
 
     const { width, height } = scene.cameras.main;
-    this.panelWidth = width;
-    this.panelHeight = Math.floor(height / 3);
-    this.panelY = height - this.panelHeight;
+    this.panelW = width;
+    this.panelH = Math.floor(height / 3);
+    this.panelY = height - this.panelH;
+    this.responseH = Math.floor(this.panelH * 0.6);
+    this.inputH = this.panelH - this.responseH;
 
-    this.createUI();
+    this.createTerminal();
+    this.createHintPanel();
+    this.createPreviewGraphics();
     this.hide();
   }
 
@@ -71,9 +95,6 @@ export class TerminalUI {
     this.tutorialMode = enabled;
   }
 
-  /**
-   * Set the world-space origin for the live trajectory preview.
-   */
   setPreviewOrigin(x: number, y: number): void {
     this.previewOriginX = x;
     this.previewOriginY = y;
@@ -86,7 +107,7 @@ export class TerminalUI {
     this.lastResult = null;
     this.state = TerminalState.Active;
     this.show();
-    this.updateDisplay();
+    this.refreshDisplay();
     this.createInputHandler();
     EventBus.emit(GameEvents.TERMINAL_OPENED, { challengeId: challenge.id });
   }
@@ -100,75 +121,72 @@ export class TerminalUI {
     EventBus.emit(GameEvents.TERMINAL_CLOSED, { challengeId: this.currentChallenge?.id });
   }
 
-  isOpen(): boolean {
-    return this.state !== TerminalState.Closed;
-  }
-
-  getLastResult(): EvaluationResult | null {
-    return this.lastResult;
-  }
+  isOpen(): boolean { return this.state !== TerminalState.Closed; }
+  getLastResult(): EvaluationResult | null { return this.lastResult; }
 
   update(): void {
     if (this.state === TerminalState.Closed) return;
     this.updateCursor();
   }
 
-  private createUI(): void {
-    const { width } = this.scene.cameras.main;
+  // ═══════════════════════════════════════════
+  // UI CREATION
+  // ═══════════════════════════════════════════
 
-    // Container positioned at the bottom 1/3
+  private createTerminal(): void {
+    const w = this.panelW;
+
     this.container = this.scene.add.container(0, this.panelY);
-    this.container.setScrollFactor(0);
-    this.container.setDepth(200);
+    this.container.setScrollFactor(0).setDepth(200);
 
-    // Background panel
-    this.background = this.scene.add.graphics();
-    this.drawBackground();
-    this.container.add(this.background);
+    // Background
+    this.bgGraphics = this.scene.add.graphics();
+    this.drawTerminalBg();
+    this.container.add(this.bgGraphics);
 
-    // Title (top-center of panel)
-    this.titleText = this.scene.add.text(width / 2, 12, '[ FUNCTION TERMINAL ]', {
-      fontFamily: 'monospace', fontSize: '12px', color: '#00ff88',
-    }).setOrigin(0.5, 0);
-    this.container.add(this.titleText);
+    // ── RESPONSE AREA (top portion) ──
+    this.responseLabel = this.scene.add.text(14, 6, ' OUTPUT ', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#00ff88',
+      backgroundColor: '#0a0a1e',
+    });
+    this.container.add(this.responseLabel);
 
-    // Prompt (left side)
-    this.promptText = this.scene.add.text(16, 32, '', {
-      fontFamily: 'monospace', fontSize: '10px', color: '#aaaacc',
-      wordWrap: { width: width * 0.55 },
-    }).setOrigin(0, 0);
-    this.container.add(this.promptText);
+    this.objectiveText = this.scene.add.text(14, 22, '', {
+      fontFamily: 'monospace', fontSize: '10px', color: '#88aacc',
+      wordWrap: { width: w - 28 },
+    });
+    this.container.add(this.objectiveText);
 
-    // Input line (centered-left, below prompt area)
-    this.inputText = this.scene.add.text(16, this.panelHeight - 50, '> ', {
-      fontFamily: 'monospace', fontSize: '14px', color: '#00ff88',
-    }).setOrigin(0, 0);
-    this.container.add(this.inputText);
-
-    // Feedback (below input)
-    this.feedbackText = this.scene.add.text(16, this.panelHeight - 30, '', {
+    this.feedbackText = this.scene.add.text(14, 52, '', {
       fontFamily: 'monospace', fontSize: '10px', color: '#ffffff',
-      wordWrap: { width: width * 0.6 },
-    }).setOrigin(0, 0);
+      wordWrap: { width: w * 0.62 },
+    });
     this.container.add(this.feedbackText);
 
-    // Score (right side)
-    this.scoreText = this.scene.add.text(width - 16, 36, '', {
-      fontFamily: 'monospace', fontSize: '10px', color: '#ffaa00', align: 'right',
+    this.scoreText = this.scene.add.text(w - 14, 52, '', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#ffaa00',
+      align: 'right',
     }).setOrigin(1, 0);
     this.container.add(this.scoreText);
 
-    // Hint text (bottom-right)
-    this.hintText = this.scene.add.text(width - 16, this.panelHeight - 14, '[Enter] Submit  |  [Esc] Close', {
-      fontFamily: 'monospace', fontSize: '9px', color: '#555577',
+    // ── INPUT AREA (bottom portion) ──
+    this.inputLabel = this.scene.add.text(14, this.responseH - 2, ' INPUT ', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#4488ff',
+      backgroundColor: '#0a0a1e',
+    });
+    this.container.add(this.inputLabel);
+
+    this.inputText = this.scene.add.text(14, this.responseH + 16, '> ', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#00ff88',
+    });
+    this.container.add(this.inputText);
+
+    this.controlsText = this.scene.add.text(w - 14, this.panelH - 8, '[Enter] Submit  |  [Tab] Close', {
+      fontFamily: 'monospace', fontSize: '8px', color: '#444466',
     }).setOrigin(1, 1);
-    this.container.add(this.hintText);
+    this.container.add(this.controlsText);
 
-    // Live preview graphics (drawn in world space, NOT scrollFactor 0)
-    this.previewGraphics = this.scene.add.graphics();
-    this.previewGraphics.setDepth(5);
-
-    // Cursor blink timer
+    // Cursor timer
     this.cursorTimer = this.scene.time.addEvent({
       delay: 500,
       callback: () => { this.cursorBlink = !this.cursorBlink; },
@@ -176,29 +194,76 @@ export class TerminalUI {
     });
   }
 
-  private drawBackground(): void {
-    this.background.clear();
-    const w = this.panelWidth;
-    const h = this.panelHeight;
+  private drawTerminalBg(): void {
+    const g = this.bgGraphics;
+    const w = this.panelW;
+    const h = this.panelH;
+    g.clear();
 
-    // Main panel bg
-    this.background.fillStyle(0x0a0a1e, 0.92);
-    this.background.fillRect(0, 0, w, h);
+    // Main background
+    g.fillStyle(0x080814, 0.94);
+    g.fillRect(0, 0, w, h);
 
-    // Top border glow
-    this.background.lineStyle(2, 0x00ff88, 0.5);
-    this.background.lineBetween(0, 0, w, 0);
+    // Top glow line
+    g.lineStyle(2, 0x00ff88, 0.4);
+    g.lineBetween(0, 1, w, 1);
 
-    // Subtle inner border
-    this.background.lineStyle(1, 0x1a3a2a, 0.4);
-    this.background.strokeRect(8, 28, w - 16, h - 44);
+    // Response area border
+    g.lineStyle(1, 0x1a3a2a, 0.5);
+    g.strokeRect(8, 14, w - 16, this.responseH - 18);
 
-    // Scan lines
-    this.background.lineStyle(1, 0x002211, 0.12);
-    for (let y = 30; y < h - 16; y += 3) {
-      this.background.lineBetween(10, y, w - 10, y);
+    // Separator between response and input
+    g.lineStyle(1, 0x4488ff, 0.3);
+    g.lineBetween(8, this.responseH + 2, w - 8, this.responseH + 2);
+
+    // Input area border
+    g.lineStyle(1, 0x1a2a3a, 0.5);
+    g.strokeRect(8, this.responseH + 8, w - 16, this.inputH - 16);
+
+    // Scan lines (response area only)
+    g.lineStyle(1, 0x001a11, 0.08);
+    for (let y = 16; y < this.responseH - 4; y += 3) {
+      g.lineBetween(12, y, w - 12, y);
     }
   }
+
+  private createHintPanel(): void {
+    const { width } = this.scene.cameras.main;
+    const hintW = 240;
+    const hintH = 140;
+    const hintX = width - hintW - 12;
+    const hintY = this.panelY - hintH - 10; // Above the terminal
+
+    this.hintContainer = this.scene.add.container(hintX, hintY);
+    this.hintContainer.setScrollFactor(0).setDepth(199);
+
+    this.hintBg = this.scene.add.graphics();
+    this.hintBg.fillStyle(0x0a0a2e, 0.9);
+    this.hintBg.fillRoundedRect(0, 0, hintW, hintH, 6);
+    this.hintBg.lineStyle(1, 0xffaa00, 0.5);
+    this.hintBg.strokeRoundedRect(0, 0, hintW, hintH, 6);
+    this.hintContainer.add(this.hintBg);
+
+    this.hintTitle = this.scene.add.text(hintW / 2, 8, '💡 HINT', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#ffaa00',
+    }).setOrigin(0.5, 0);
+    this.hintContainer.add(this.hintTitle);
+
+    this.hintBody = this.scene.add.text(10, 26, '', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#ccccaa',
+      wordWrap: { width: hintW - 20 }, lineSpacing: 2,
+    });
+    this.hintContainer.add(this.hintBody);
+  }
+
+  private createPreviewGraphics(): void {
+    this.previewGraphics = this.scene.add.graphics();
+    this.previewGraphics.setDepth(5);
+  }
+
+  // ═══════════════════════════════════════════
+  // INPUT HANDLING
+  // ═══════════════════════════════════════════
 
   private createInputHandler(): void {
     if (!this.scene.input.keyboard) return;
@@ -213,7 +278,9 @@ export class TerminalUI {
   private handleKeyDown(event: KeyboardEvent): void {
     if (this.state !== TerminalState.Active && this.state !== TerminalState.ShowingResult) return;
 
-    if (event.key === 'Escape') {
+    // [Tab] closes the terminal (NOT Esc — that's for pause menu)
+    if (event.key === 'Tab') {
+      event.preventDefault();
       this.close();
       return;
     }
@@ -228,96 +295,104 @@ export class TerminalUI {
           this.feedbackText.setText('');
           this.scoreText.setText('');
           this.clearPreview();
-          this.updateDisplay();
+          this.refreshDisplay();
         }
       }
       return;
     }
 
-    // Active state: handle text input
+    // Active: text input
     if (event.key === 'Enter') {
       this.submitExpression();
     } else if (event.key === 'Backspace') {
       this.currentInput = this.currentInput.slice(0, -1);
-      this.updateDisplay();
+      this.refreshDisplay();
       this.updateLivePreview();
     } else if (event.key.length === 1 && this.isAllowedChar(event.key)) {
       this.currentInput += event.key;
-      this.updateDisplay();
+      this.refreshDisplay();
       this.updateLivePreview();
     }
   }
 
-  /**
-   * Real-time trajectory preview as the player types.
-   * Draws in turquoise (0x00CED1) at 45% opacity in the game world.
-   */
-  private updateLivePreview(): void {
-    this.previewGraphics.clear();
-    if (!this.currentChallenge || this.currentInput.trim() === '') return;
+  private isAllowedChar(char: string): boolean {
+    return /[0-9a-zA-Z+\-*/^().= ]/.test(char);
+  }
 
-    try {
-      // Use MathEngine to evaluate and get trajectory
-      const result = this.mathEngine.evaluate(this.currentInput, {
-        ...this.currentChallenge,
-        id: '__preview__', // Don't count as real attempt
-      });
+  // ═══════════════════════════════════════════
+  // DISPLAY
+  // ═══════════════════════════════════════════
 
-      // Undo the attempt count for preview
-      this.mathEngine.resetAttempts('__preview__');
+  private refreshDisplay(): void {
+    if (!this.currentChallenge) return;
 
-      if (!result.valid || !result.trajectory || result.trajectory.length < 2) return;
+    // Response area: objective + concept
+    this.objectiveText.setText(
+      `${this.currentChallenge.objective}\n` +
+      `Concept: ${this.currentChallenge.concept}  |  Ops: ${this.currentChallenge.allowedOperations.join(' ')}`
+    );
 
-      const points = result.trajectory;
-      const scale = 15;
-      const ox = this.previewOriginX;
-      const oy = this.previewOriginY;
+    // Input area: current expression with cursor
+    const cursor = this.cursorBlink ? '█' : ' ';
+    if (this.state === TerminalState.Processing) {
+      this.inputText.setText('> Calculating...');
+      this.inputText.setColor('#4488ff');
+    } else {
+      this.inputText.setText(`> ${this.currentInput}${cursor}`);
+      this.inputText.setColor('#00ff88');
+    }
 
-      // Draw preview path in turquoise at 45% opacity
-      this.previewGraphics.lineStyle(2.5, 0x00CED1, 0.45);
-      this.previewGraphics.beginPath();
+    // Tutorial hint panel (separate window)
+    this.updateHintPanel();
+  }
 
-      for (let i = 0; i < points.length; i++) {
-        const wx = ox + points[i].x * scale;
-        const wy = oy - points[i].y * scale; // Y inverted
-        if (i === 0) {
-          this.previewGraphics.moveTo(wx, wy);
-        } else {
-          this.previewGraphics.lineTo(wx, wy);
+  private updateHintPanel(): void {
+    if (!this.currentChallenge) return;
+
+    if (this.tutorialMode) {
+      const hint = formatTutorialHint(this.currentChallenge.id);
+      if (hint) {
+        // Show compact hint: concept + one example pattern
+        const lines = hint.split('\n').filter(l => l.trim().length > 0);
+        // Extract just the useful parts
+        const concept = lines.find(l => !l.startsWith('┌') && !l.startsWith('└') && !l.startsWith('Try') && !l.startsWith('Tip') && !l.includes('→') && l.trim().length > 4);
+        const patterns = lines.filter(l => l.includes('→')).slice(0, 2);
+        const tip = lines.find(l => l.startsWith('  Tip:'));
+
+        let display = concept?.trim() ?? '';
+        if (patterns.length > 0) {
+          display += '\n\nTry:\n' + patterns.map(p => p.trim()).join('\n');
         }
-      }
-      this.previewGraphics.strokePath();
-
-      // Draw dots along the preview path
-      this.previewGraphics.fillStyle(0x00CED1, 0.35);
-      const step = Math.max(1, Math.floor(points.length / 8));
-      for (let i = 0; i < points.length; i += step) {
-        const wx = ox + points[i].x * scale;
-        const wy = oy - points[i].y * scale;
-        this.previewGraphics.fillCircle(wx, wy, 3);
-      }
-
-      // Draw target markers
-      if (this.currentChallenge.targetPoints) {
-        this.previewGraphics.fillStyle(0xff4444, 0.6);
-        for (const t of this.currentChallenge.targetPoints) {
-          const tx = ox + t.x * scale;
-          const ty = oy - t.y * scale;
-          this.previewGraphics.fillCircle(tx, ty, 5);
-          this.previewGraphics.lineStyle(1, 0xff4444, 0.4);
-          this.previewGraphics.strokeCircle(tx, ty, 8);
+        if (tip) {
+          display += '\n\n' + tip.trim();
         }
+
+        this.hintBody.setText(display);
+        this.hintContainer.setVisible(true);
+      } else {
+        this.hintContainer.setVisible(false);
       }
-    } catch {
-      // Expression not valid yet — no preview (silent)
+    } else {
+      this.hintContainer.setVisible(false);
     }
   }
+
+  private updateCursor(): void {
+    if (this.state === TerminalState.Active) {
+      const cursor = this.cursorBlink ? '█' : ' ';
+      this.inputText.setText(`> ${this.currentInput}${cursor}`);
+    }
+  }
+
+  // ═══════════════════════════════════════════
+  // EVALUATION & RESULTS
+  // ═══════════════════════════════════════════
 
   private submitExpression(): void {
     if (!this.currentChallenge || this.currentInput.trim() === '') return;
 
     this.state = TerminalState.Processing;
-    this.updateDisplay();
+    this.refreshDisplay();
 
     this.scene.time.delayedCall(300, () => {
       const result = this.mathEngine.evaluate(this.currentInput, this.currentChallenge!);
@@ -335,44 +410,106 @@ export class TerminalUI {
 
   private showResult(result: EvaluationResult): void {
     const colorMap = { success: '#00ff66', partial: '#ffaa00', hint: '#4488ff', error: '#ff4444' };
-    const color = colorMap[result.feedback.type];
-    this.feedbackText.setColor(color);
+    this.feedbackText.setColor(colorMap[result.feedback.type]);
+
     let msg = result.feedback.message;
-    if (result.feedback.details) msg += '  —  ' + result.feedback.details;
+    if (result.feedback.details) msg += '\n' + result.feedback.details;
     this.feedbackText.setText(msg);
 
     if (result.valid && result.score.overall > 0) {
       this.scoreText.setText(
-        `Accuracy: ${result.score.accuracy}%  |  Efficiency: ${result.score.efficiency}%  |  ` +
-        `Creativity: ${result.score.creativity}%  |  Overall: ${result.score.overall}%`
+        `Accuracy:${result.score.accuracy}%\n` +
+        `Efficiency:${result.score.efficiency}%\n` +
+        `Creativity:${result.score.creativity}%\n` +
+        `Overall:${result.score.overall}%`
       );
     }
 
-    // Show confirmed trajectory in full green
     if (result.trajectory && result.trajectory.length > 0) {
       this.drawConfirmedTrajectory(result.trajectory);
     }
 
     if (result.goalReached) {
-      this.hintText.setText('[Enter] Complete  |  [Esc] Close');
-      this.hintText.setColor('#00ff88');
+      this.controlsText.setText('[Enter] Complete  |  [Tab] Close');
+      this.controlsText.setColor('#00ff88');
     } else {
-      this.hintText.setText('[Enter] Try Again  |  [Esc] Close');
-      this.hintText.setColor('#ffaa00');
+      this.controlsText.setText('[Enter] Retry  |  [Tab] Close');
+      this.controlsText.setColor('#ffaa00');
     }
   }
 
-  /**
-   * Draw the confirmed (submitted) trajectory in solid green.
-   */
+  // ═══════════════════════════════════════════
+  // TRAJECTORY RENDERING
+  // ═══════════════════════════════════════════
+
+  private updateLivePreview(): void {
+    this.previewGraphics.clear();
+    if (!this.currentChallenge || this.currentInput.trim() === '') return;
+
+    try {
+      const result = this.mathEngine.evaluate(this.currentInput, {
+        ...this.currentChallenge,
+        id: '__preview__',
+      });
+      this.mathEngine.resetAttempts('__preview__');
+
+      if (!result.valid || !result.trajectory || result.trajectory.length < 2) return;
+
+      this.drawWorldTrajectory(result.trajectory, 0x00CED1, 0.45, 2.5);
+
+      // Target markers
+      if (this.currentChallenge.targetPoints) {
+        this.previewGraphics.fillStyle(0xff4444, 0.5);
+        for (const t of this.currentChallenge.targetPoints) {
+          const tx = this.previewOriginX + t.x * 15;
+          const ty = this.previewOriginY - t.y * 15;
+          this.previewGraphics.fillCircle(tx, ty, 5);
+          this.previewGraphics.lineStyle(1, 0xff4444, 0.3);
+          this.previewGraphics.strokeCircle(tx, ty, 9);
+        }
+      }
+    } catch {
+      // Not valid yet — silent
+    }
+  }
+
   private drawConfirmedTrajectory(points: Array<{ x: number; y: number }>): void {
     this.previewGraphics.clear();
+    this.drawWorldTrajectory(points, 0x00ff88, 0.85, 3);
+
+    // Endpoint
+    const last = points[points.length - 1];
+    this.previewGraphics.fillStyle(0x00ff88, 0.9);
+    this.previewGraphics.fillCircle(
+      this.previewOriginX + last.x * 15,
+      this.previewOriginY - last.y * 15,
+      5
+    );
+
+    // Targets
+    if (this.currentChallenge?.targetPoints) {
+      this.previewGraphics.fillStyle(0xff4444, 0.8);
+      for (const t of this.currentChallenge.targetPoints) {
+        this.previewGraphics.fillCircle(
+          this.previewOriginX + t.x * 15,
+          this.previewOriginY - t.y * 15,
+          5
+        );
+      }
+    }
+  }
+
+  private drawWorldTrajectory(
+    points: Array<{ x: number; y: number }>,
+    color: number,
+    alpha: number,
+    lineWidth: number
+  ): void {
     const scale = 15;
     const ox = this.previewOriginX;
     const oy = this.previewOriginY;
 
-    // Solid path
-    this.previewGraphics.lineStyle(3, 0x00ff88, 0.85);
+    this.previewGraphics.lineStyle(lineWidth, color, alpha);
     this.previewGraphics.beginPath();
     for (let i = 0; i < points.length; i++) {
       const wx = ox + points[i].x * scale;
@@ -382,17 +519,13 @@ export class TerminalUI {
     }
     this.previewGraphics.strokePath();
 
-    // Endpoint marker
-    const last = points[points.length - 1];
-    this.previewGraphics.fillStyle(0x00ff88, 0.9);
-    this.previewGraphics.fillCircle(ox + last.x * scale, oy - last.y * scale, 5);
-
-    // Target markers
-    if (this.currentChallenge?.targetPoints) {
-      this.previewGraphics.fillStyle(0xff4444, 0.8);
-      for (const t of this.currentChallenge.targetPoints) {
-        this.previewGraphics.fillCircle(ox + t.x * scale, oy - t.y * scale, 5);
-      }
+    // Dots
+    this.previewGraphics.fillStyle(color, alpha * 0.7);
+    const step = Math.max(1, Math.floor(points.length / 8));
+    for (let i = 0; i < points.length; i += step) {
+      const wx = ox + points[i].x * scale;
+      const wy = oy - points[i].y * scale;
+      this.previewGraphics.fillCircle(wx, wy, 2.5);
     }
   }
 
@@ -400,50 +533,26 @@ export class TerminalUI {
     this.previewGraphics.clear();
   }
 
-  private updateDisplay(): void {
-    if (!this.currentChallenge) return;
-
-    let prompt = `Objective: ${this.currentChallenge.objective}\n` +
-      `Concept: ${this.currentChallenge.concept}  |  Allowed: ${this.currentChallenge.allowedOperations.join(' ')}`;
-
-    if (this.tutorialMode) {
-      const hint = formatTutorialHint(this.currentChallenge.id);
-      if (hint) prompt += '\n\n' + hint;
-    }
-    this.promptText.setText(prompt);
-
-    const cursor = this.cursorBlink ? '█' : ' ';
-    if (this.state === TerminalState.Processing) {
-      this.inputText.setText('> Calculating...');
-      this.inputText.setColor('#4488ff');
-    } else {
-      this.inputText.setText(`> ${this.currentInput}${cursor}`);
-      this.inputText.setColor('#00ff88');
-    }
-  }
-
-  private updateCursor(): void {
-    if (this.state === TerminalState.Active) {
-      const cursor = this.cursorBlink ? '█' : ' ';
-      this.inputText.setText(`> ${this.currentInput}${cursor}`);
-    }
-  }
-
-  private isAllowedChar(char: string): boolean {
-    return /[0-9a-zA-Z+\-*/^().= ]/.test(char);
-  }
+  // ═══════════════════════════════════════════
+  // VISIBILITY
+  // ═══════════════════════════════════════════
 
   private show(): void {
     this.container.setVisible(true);
     this.previewGraphics.setVisible(true);
+    // Hint panel shown only if tutorial mode
+    this.updateHintPanel();
   }
 
   private hide(): void {
     this.container.setVisible(false);
+    this.hintContainer.setVisible(false);
     this.previewGraphics.setVisible(false);
     this.feedbackText.setText('');
     this.scoreText.setText('');
     this.inputText.setText('> ');
+    this.controlsText.setText('[Enter] Submit  |  [Tab] Close');
+    this.controlsText.setColor('#444466');
     this.clearPreview();
   }
 
@@ -451,6 +560,7 @@ export class TerminalUI {
     this.destroyInputHandler();
     this.cursorTimer.destroy();
     this.container.destroy();
+    this.hintContainer.destroy();
     this.previewGraphics.destroy();
   }
 }

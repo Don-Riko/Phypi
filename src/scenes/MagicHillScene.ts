@@ -58,6 +58,7 @@ export class MagicHillScene extends Phaser.Scene {
     this.terminalUI = new TerminalUI(this);
     this.trajectoryRenderer = new TrajectoryRenderer(this);
     this.pauseMenu = new PauseMenu(this);
+    this.pauseMenu.setBlockCheck(() => this.terminalUI.isOpen());
     this.challengesSolved = 0;
     this.hatCollected = false;
     this.cinematicActive = false;

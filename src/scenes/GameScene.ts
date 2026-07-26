@@ -36,6 +36,7 @@ export class GameScene extends Phaser.Scene {
     this.terminalUI = new TerminalUI(this);
     this.trajectoryRenderer = new TrajectoryRenderer(this);
     this.pauseMenu = new PauseMenu(this);
+    this.pauseMenu.setBlockCheck(() => this.terminalUI.isOpen());
 
     this.createWorld();
     this.loadLevel();

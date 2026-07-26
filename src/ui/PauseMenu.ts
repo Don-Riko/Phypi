@@ -17,6 +17,7 @@ export class PauseMenu {
   private container!: Phaser.GameObjects.Container;
   private isVisible: boolean = false;
   private tutorialEnabled: boolean = false;
+  private blockCheckFn: (() => boolean) | null = null;
 
   // UI elements
   private overlay!: Phaser.GameObjects.Graphics;
@@ -30,6 +31,18 @@ export class PauseMenu {
     this.tutorialEnabled = SaveManager.getData().settings.tutorialMode ?? false;
     this.createUI();
     this.setupInput();
+  }
+
+  /**
+   * Set a function that returns true when pause should be blocked.
+   * Used to prevent Esc opening pause while terminal is active.
+   */
+  setBlockCheck(fn: () => boolean): void {
+    this.blockCheckFn = fn;
+  }
+
+  private isBlocked(): boolean {
+    return this.blockCheckFn ? this.blockCheckFn() : false;
   }
 
   /**
@@ -168,6 +181,8 @@ export class PauseMenu {
     if (!this.scene.input.keyboard) return;
 
     this.scene.input.keyboard.on('keydown-ESC', () => {
+      // Don't open pause if blocked (e.g. terminal is open)
+      if (!this.isVisible && this.isBlocked()) return;
       this.toggle();
     });
 
