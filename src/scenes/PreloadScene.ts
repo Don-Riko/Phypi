@@ -49,8 +49,9 @@ export class PreloadScene extends Phaser.Scene {
     this.createPlaceholderTextures();
   }
 
-  create(): void {
-    this.scene.start('GameScene');
+  create(data?: { nextScene?: string }): void {
+    const target = data?.nextScene ?? 'MagicHillScene';
+    this.scene.start(target);
   }
 
   /**

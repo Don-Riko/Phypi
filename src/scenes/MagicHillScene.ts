@@ -1,0 +1,628 @@
+import Phaser from 'phaser';
+import { Player, EmotionalState } from '../entities/Player';
+import { LevelLoader, LoadedLevel } from '../systems/LevelLoader';
+import { MAGIC_HILL_LEVEL } from '../data/levels/magic-hill';
+import { TerminalUI } from '../ui/TerminalUI';
+import { TrajectoryRenderer } from '../ui/TrajectoryRenderer';
+import { ChallengeContext } from '../math-engine';
+import { EventBus, GameEvents } from '../systems/EventBus';
+import { SaveManager } from '../systems/SaveManager';
+
+/**
+ * MagicHillScene - First complete level: "The Wizard Hill"
+ *
+ * Educational theme: Functions and graphs.
+ * The player solves 3 trajectory challenges to reach the magic hat.
+ * Includes narrative triggers, checkpoints, and a completion cinematic.
+ */
+export class MagicHillScene extends Phaser.Scene {
+  private player!: Player;
+  private level!: LoadedLevel;
+  private levelLoader!: LevelLoader;
+  private terminalUI!: TerminalUI;
+  private trajectoryRenderer!: TrajectoryRenderer;
+
+  // Input
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private wasd!: {
+    W: Phaser.Input.Keyboard.Key;
+    A: Phaser.Input.Keyboard.Key;
+    S: Phaser.Input.Keyboard.Key;
+    D: Phaser.Input.Keyboard.Key;
+  };
+  private interactKey!: Phaser.Input.Keyboard.Key;
+
+  // Level state
+  private challengesSolved: number = 0;
+  private hatCollected: boolean = false;
+  private cinematicActive: boolean = false;
+
+  // HUD
+  private energyBar!: Phaser.GameObjects.Graphics;
+  private stateText!: Phaser.GameObjects.Text;
+  private challengeCounter!: Phaser.GameObjects.Text;
+  private notificationText!: Phaser.GameObjects.Text;
+  private notificationTimer?: Phaser.Time.TimerEvent;
+
+  // Background decoration
+  private starfield!: Phaser.GameObjects.Graphics;
+
+  constructor() {
+    super({ key: 'MagicHillScene' });
+  }
+
+  create(): void {
+    this.levelLoader = new LevelLoader(this);
+    this.terminalUI = new TerminalUI(this);
+    this.trajectoryRenderer = new TrajectoryRenderer(this);
+    this.challengesSolved = 0;
+    this.hatCollected = false;
+    this.cinematicActive = false;
+
+    this.createBackground();
+    this.loadLevel();
+    this.createPlayer();
+    this.setupCamera();
+    this.setupInput();
+    this.setupCollisions();
+    this.setupEvents();
+    this.createHUD();
+
+    // Fade in
+    this.cameras.main.fadeIn(800);
+
+    // Start auto-save
+    SaveManager.startAutoSave(15000);
+  }
+
+  update(): void {
+    if (this.cinematicActive) return;
+
+    if (!this.terminalUI.isOpen()) {
+      this.handlePlayerInput();
+    }
+    this.player.update();
+    this.updateWorldObjects();
+    this.terminalUI.update();
+    this.trajectoryRenderer.update();
+    this.updateHUD();
+  }
+
+  /**
+   * Create parallax-style background with magical atmosphere.
+   */
+  private createBackground(): void {
+    const { worldWidth, worldHeight } = MAGIC_HILL_LEVEL;
+
+    // Deep background gradient
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x0a0a2e, 0x0a0a2e, 0x1a1a4e, 0x1a1a4e, 1);
+    bg.fillRect(0, 0, worldWidth, worldHeight);
+
+    // Stars
+    this.starfield = this.add.graphics();
+    this.starfield.setDepth(0);
+    for (let i = 0; i < 80; i++) {
+      const x = Phaser.Math.Between(0, worldWidth);
+      const y = Phaser.Math.Between(0, worldHeight * 0.6);
+      const alpha = Phaser.Math.FloatBetween(0.2, 0.8);
+      const size = Phaser.Math.Between(1, 2);
+      this.starfield.fillStyle(0xffffff, alpha);
+      this.starfield.fillCircle(x, y, size);
+    }
+
+    // Mountain silhouettes (background decoration)
+    const mountains = this.add.graphics();
+    mountains.setDepth(0);
+    mountains.fillStyle(0x1a1a3e, 0.8);
+
+    // Far mountain range
+    mountains.beginPath();
+    mountains.moveTo(0, worldHeight);
+    mountains.lineTo(0, worldHeight * 0.5);
+    mountains.lineTo(400, worldHeight * 0.3);
+    mountains.lineTo(800, worldHeight * 0.45);
+    mountains.lineTo(1200, worldHeight * 0.25);
+    mountains.lineTo(1600, worldHeight * 0.35);
+    mountains.lineTo(2000, worldHeight * 0.15);
+    mountains.lineTo(2400, worldHeight * 0.2);
+    mountains.lineTo(2800, worldHeight * 0.1);
+    mountains.lineTo(3200, worldHeight * 0.3);
+    mountains.lineTo(worldWidth, worldHeight);
+    mountains.closePath();
+    mountains.fillPath();
+
+    // Closer mountain (darker)
+    mountains.fillStyle(0x12122e, 0.9);
+    mountains.beginPath();
+    mountains.moveTo(0, worldHeight);
+    mountains.lineTo(0, worldHeight * 0.7);
+    mountains.lineTo(300, worldHeight * 0.55);
+    mountains.lineTo(600, worldHeight * 0.65);
+    mountains.lineTo(900, worldHeight * 0.5);
+    mountains.lineTo(1200, worldHeight * 0.55);
+    mountains.lineTo(1500, worldHeight * 0.4);
+    mountains.lineTo(1800, worldHeight * 0.45);
+    mountains.lineTo(2100, worldHeight * 0.3);
+    mountains.lineTo(2400, worldHeight * 0.35);
+    mountains.lineTo(2700, worldHeight * 0.2);
+    mountains.lineTo(3000, worldHeight * 0.25);
+    mountains.lineTo(worldWidth, worldHeight);
+    mountains.closePath();
+    mountains.fillPath();
+
+    // Magical floating particles (decorative)
+    const particles = this.add.graphics();
+    particles.setDepth(1);
+    for (let i = 0; i < 40; i++) {
+      const x = Phaser.Math.Between(0, worldWidth);
+      const y = Phaser.Math.Between(100, worldHeight - 200);
+      const colors = [0x8844ff, 0x4488ff, 0xffaa00, 0x00ffaa];
+      const color = colors[Phaser.Math.Between(0, 3)];
+      particles.fillStyle(color, Phaser.Math.FloatBetween(0.1, 0.3));
+      particles.fillCircle(x, y, Phaser.Math.Between(2, 5));
+    }
+
+    // Grid (subtle coordinate reference)
+    const grid = this.add.graphics();
+    grid.lineStyle(1, 0x2a2a5e, 0.08);
+    grid.setDepth(0);
+    for (let x = 0; x < worldWidth; x += 64) {
+      grid.lineBetween(x, 0, x, worldHeight);
+    }
+    for (let y = 0; y < worldHeight; y += 64) {
+      grid.lineBetween(0, y, worldWidth, y);
+    }
+  }
+
+  private loadLevel(): void {
+    this.level = this.levelLoader.load(MAGIC_HILL_LEVEL);
+  }
+
+  private createPlayer(): void {
+    const spawn = MAGIC_HILL_LEVEL.playerSpawn;
+    this.player = new Player(this, spawn.x, spawn.y);
+  }
+
+  private setupCamera(): void {
+    const { worldWidth, worldHeight } = MAGIC_HILL_LEVEL;
+    this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+    this.cameras.main.startFollow(this.player.sprite, true, 0.08, 0.08);
+    this.cameras.main.setDeadzone(40, 40);
+  }
+
+  private setupInput(): void {
+    if (!this.input.keyboard) return;
+
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.wasd = {
+      W: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+    };
+    this.interactKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+  }
+
+  private setupCollisions(): void {
+    this.physics.add.collider(this.player.sprite, this.level.staticPlatforms);
+
+    for (const mp of this.level.movingPlatforms) {
+      this.physics.add.collider(this.player.sprite, mp.sprite);
+    }
+
+    for (const obstacle of this.level.obstacles) {
+      this.physics.add.overlap(this.player.sprite, obstacle.zone, () => {
+        this.handleObstacleContact(obstacle.config.damage ?? 5);
+      });
+    }
+
+    for (const checkpoint of this.level.checkpoints) {
+      this.physics.add.overlap(this.player.sprite, checkpoint.zone, () => {
+        this.handleCheckpoint(checkpoint);
+      });
+    }
+
+    for (const trigger of this.level.triggers) {
+      this.physics.add.overlap(this.player.sprite, trigger.zone, () => {
+        this.handleTrigger(trigger);
+      });
+    }
+  }
+
+  private setupEvents(): void {
+    EventBus.on(GameEvents.SOLUTION_VALID, this.onSolutionValid, this);
+    EventBus.on(GameEvents.SOLUTION_FAILED, this.onSolutionFailed, this);
+    EventBus.on(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
+  }
+
+  private onSolutionValid(data: unknown): void {
+    const { result } = data as { challengeId: string; result: { trajectory: Array<{ x: number; y: number }> } };
+    this.challengesSolved++;
+    this.player.setEmotion(EmotionalState.Success, 3000);
+    this.showNotification(`Challenge solved! (${this.challengesSolved}/3)`, '#00ff66');
+
+    if (result.trajectory) {
+      for (const interactive of this.level.interactives) {
+        if (interactive.isPlayerNear && interactive.type === 'terminal') {
+          this.trajectoryRenderer.showTrajectory(
+            result.trajectory,
+            this.player.sprite.x + 30,
+            this.player.sprite.y,
+            12
+          );
+          break;
+        }
+      }
+    }
+  }
+
+  private onSolutionFailed(): void {
+    this.player.setEmotion(EmotionalState.Confused, 2000);
+  }
+
+  private onTerminalClosed(): void {
+    this.player.setEmotion(EmotionalState.Normal);
+  }
+
+  private handlePlayerInput(): void {
+    if (this.cursors.left.isDown || this.wasd.A.isDown) {
+      this.player.moveLeft();
+    } else if (this.cursors.right.isDown || this.wasd.D.isDown) {
+      this.player.moveRight();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+        Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
+        Phaser.Input.Keyboard.JustDown(this.cursors.space)) {
+      this.player.jump();
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+      this.handleInteraction();
+    }
+  }
+
+  private updateWorldObjects(): void {
+    for (const mp of this.level.movingPlatforms) {
+      mp.update();
+    }
+    for (const cp of this.level.checkpoints) {
+      cp.update();
+    }
+    for (const interactive of this.level.interactives) {
+      interactive.update(this.player.sprite.x, this.player.sprite.y);
+    }
+  }
+
+  private handleObstacleContact(damage: number): void {
+    this.player.consumeEnergy(damage * this.game.loop.delta * 0.001);
+    if (this.player.energy <= 0) {
+      this.player.setEmotion(EmotionalState.Danger, 2000);
+      this.showNotification('Energy depleted! Returning to checkpoint...', '#ff4444');
+      this.time.delayedCall(1500, () => this.respawnAtCheckpoint());
+    }
+  }
+
+  private handleCheckpoint(checkpoint: { activate: () => void; activated: boolean; id: string }): void {
+    if (!checkpoint.activated) {
+      checkpoint.activate();
+      this.player.setEmotion(EmotionalState.Success, 1000);
+      SaveManager.setCheckpoint('magic_hill', checkpoint.id);
+      this.showNotification('Checkpoint reached', '#00ff88');
+    }
+  }
+
+  private handleTrigger(trigger: { tryTrigger: () => { eventName: string; data: Record<string, unknown> } | null }): void {
+    const result = trigger.tryTrigger();
+    if (!result) return;
+
+    if (result.eventName === 'hat_reached' && !this.hatCollected) {
+      this.hatCollected = true;
+      this.startHatCinematic();
+    } else if (result.eventName === 'level_intro') {
+      this.showNotification(result.data.message as string, '#aaaaff', 4000);
+      this.player.setEmotion(EmotionalState.Alert, 3000);
+    } else if (result.eventName === 'challenge_hint') {
+      this.showNotification(result.data.message as string, '#ffaa00', 3000);
+      this.player.setEmotion(EmotionalState.Alert, 2000);
+    }
+  }
+
+  private handleInteraction(): void {
+    if (this.terminalUI.isOpen()) return;
+
+    for (const interactive of this.level.interactives) {
+      if (!interactive.isPlayerNear) continue;
+
+      const result = interactive.interact();
+
+      if (result.type === 'terminal') {
+        const d = result.data;
+        const challenge: ChallengeContext = {
+          id: d.challenge as string,
+          concept: d.concept as string ?? 'functions',
+          allowedOperations: d.allowedOperations as string[] ?? ['+', '-', '*', '^'],
+          objective: d.objective as string ?? 'Reach the target',
+          targetPoints: [{ x: d.targetX as number ?? 5, y: d.targetY as number ?? 5 }],
+          xRange: d.xRange as { min: number; max: number; step: number } ?? { min: 0, max: 10, step: 0.5 },
+        };
+        this.terminalUI.open(challenge);
+        this.player.setEmotion(EmotionalState.Processing, 0);
+      } else if (result.type === 'item') {
+        if (result.data.isMagicHat) {
+          // Hat interaction handled by trigger zone
+          return;
+        }
+        const energy = result.data.restoreEnergy as number;
+        if (energy) {
+          this.player.restoreEnergy(energy);
+          this.showNotification(`Energy +${energy}`, '#00ffaa', 1500);
+        }
+      }
+      break;
+    }
+  }
+
+  private respawnAtCheckpoint(): void {
+    const lastCheckpoint = SaveManager.getCheckpoint('magic_hill');
+    const spawn = MAGIC_HILL_LEVEL.playerSpawn;
+
+    let respawnX = spawn.x;
+    let respawnY = spawn.y;
+
+    if (lastCheckpoint) {
+      const cpConfig = MAGIC_HILL_LEVEL.checkpoints?.find(c => c.id === lastCheckpoint);
+      if (cpConfig) {
+        respawnX = cpConfig.x;
+        respawnY = cpConfig.y - 40;
+      }
+    }
+
+    this.player.sprite.setPosition(respawnX, respawnY);
+    this.player.sprite.setVelocity(0, 0);
+    this.player.restoreEnergy(50);
+  }
+
+  /**
+   * Play the "Hat Activation" cinematic sequence.
+   * Duration: ~10 seconds.
+   */
+  private startHatCinematic(): void {
+    this.cinematicActive = true;
+    this.player.sprite.setVelocity(0, 0);
+    this.player.setEmotion(EmotionalState.Alert, 0);
+    EventBus.emit(GameEvents.CINEMATIC_STARTED, { id: 'hat_activation' });
+
+    const { width, height } = this.cameras.main;
+
+    // Cinematic overlay
+    const overlay = this.add.graphics();
+    overlay.setScrollFactor(0).setDepth(300);
+    overlay.fillStyle(0x000000, 0.7);
+    overlay.fillRect(0, 0, width, height);
+    // Letterbox bars
+    overlay.fillStyle(0x000000, 1);
+    overlay.fillRect(0, 0, width, 60);
+    overlay.fillRect(0, height - 60, width, 60);
+
+    // Step 1: Focus on robot (0s)
+    const titleText = this.add.text(width / 2, 30, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#aaaacc',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+
+    // Step 2: Hat floats (2s)
+    this.time.delayedCall(1500, () => {
+      titleText.setText('Something is happening...');
+      this.player.setEmotion(EmotionalState.Processing, 0);
+    });
+
+    // Step 3: Mathematical symbols appear (4s)
+    this.time.delayedCall(3500, () => {
+      titleText.setText('Mathematical energy detected');
+      this.cameras.main.shake(200, 0.005);
+    });
+
+    // Step 4: Robot changes (5.5s)
+    this.time.delayedCall(5000, () => {
+      this.player.setEmotion(EmotionalState.Success, 0);
+      titleText.setText('[ FUNCTION POWER ACQUIRED ]');
+      titleText.setColor('#00ff88');
+    });
+
+    // Step 5: Wizard appears (7s)
+    const wizardText = this.add.text(width / 2, height - 90, '', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#ff4444',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(301);
+
+    this.time.delayedCall(7000, () => {
+      wizardText.setText('"HEY! THAT DOES NOT BELONG TO YOU!"');
+      this.cameras.main.shake(300, 0.008);
+      this.player.setEmotion(EmotionalState.Danger, 0);
+    });
+
+    // Step 6: End cinematic, show results (10s)
+    this.time.delayedCall(10000, () => {
+      overlay.destroy();
+      titleText.destroy();
+      wizardText.destroy();
+      this.cinematicActive = false;
+      this.player.setEmotion(EmotionalState.Normal);
+      EventBus.emit(GameEvents.CINEMATIC_ENDED, { id: 'hat_activation' });
+      this.showLevelComplete();
+    });
+  }
+
+  /**
+   * Show level completion screen with star evaluation.
+   */
+  private showLevelComplete(): void {
+    const { width, height } = this.cameras.main;
+
+    // Calculate stars based on performance
+    const energyBonus = this.player.getEnergyPercent() > 0.5 ? 1 : 0;
+    const challengeBonus = this.challengesSolved >= 3 ? 1 : 0;
+    const stars = Math.min(5, 2 + energyBonus + challengeBonus + (this.challengesSolved >= 2 ? 1 : 0));
+
+    // Save progress
+    SaveManager.completeLevel('magic_hill', stars);
+    SaveManager.addTokens(stars * 25);
+
+    // Results overlay
+    const overlay = this.add.graphics();
+    overlay.setScrollFactor(0).setDepth(400);
+    overlay.fillStyle(0x0a0a2e, 0.92);
+    overlay.fillRoundedRect(width / 2 - 200, height / 2 - 150, 400, 300, 12);
+    overlay.lineStyle(2, 0x00ff88, 0.8);
+    overlay.strokeRoundedRect(width / 2 - 200, height / 2 - 150, 400, 300, 12);
+
+    // Title
+    this.add.text(width / 2, height / 2 - 120, 'LEVEL COMPLETE', {
+      fontFamily: 'monospace', fontSize: '20px', color: '#00ff88',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+    this.add.text(width / 2, height / 2 - 90, 'The Wizard Hill', {
+      fontFamily: 'monospace', fontSize: '14px', color: '#aaaacc',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+    // Stars animation
+    const starY = height / 2 - 40;
+    for (let i = 0; i < 5; i++) {
+      const starX = width / 2 - 60 + i * 30;
+      const filled = i < stars;
+      this.time.delayedCall(300 + i * 200, () => {
+        const starText = this.add.text(starX, starY, '★', {
+          fontFamily: 'monospace',
+          fontSize: '24px',
+          color: filled ? '#ffaa00' : '#333355',
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+        if (filled) {
+          this.tweens.add({
+            targets: starText,
+            scale: { from: 2, to: 1 },
+            duration: 300,
+            ease: 'Back.easeOut',
+          });
+        }
+      });
+    }
+
+    // Stats
+    const statsY = height / 2 + 20;
+    this.add.text(width / 2, statsY, [
+      `Challenges Solved: ${this.challengesSolved}/3`,
+      `Energy Remaining: ${Math.round(this.player.energy)}%`,
+      `Tokens Earned: +${stars * 25}`,
+    ].join('\n'), {
+      fontFamily: 'monospace', fontSize: '11px', color: '#aaaacc',
+      align: 'center', lineSpacing: 6,
+    }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(401);
+
+    // Continue prompt
+    this.time.delayedCall(2500, () => {
+      const continueText = this.add.text(width / 2, height / 2 + 120, '[Press any key to continue]', {
+        fontFamily: 'monospace', fontSize: '10px', color: '#666688',
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(401);
+
+      // Blink effect
+      this.tweens.add({
+        targets: continueText,
+        alpha: { from: 1, to: 0.3 },
+        duration: 800,
+        yoyo: true,
+        repeat: -1,
+      });
+
+      this.input.keyboard?.once('keydown', () => {
+        this.cameras.main.fadeOut(500, 0, 0, 0);
+        this.cameras.main.once('camerafadeoutcomplete', () => {
+          EventBus.off(GameEvents.SOLUTION_VALID, this.onSolutionValid, this);
+          EventBus.off(GameEvents.SOLUTION_FAILED, this.onSolutionFailed, this);
+          EventBus.off(GameEvents.TERMINAL_CLOSED, this.onTerminalClosed, this);
+          SaveManager.stopAutoSave();
+          this.scene.start('BootScene');
+        });
+      });
+    });
+  }
+
+  /**
+   * Show a notification message on screen.
+   */
+  private showNotification(message: string, color: string = '#ffffff', duration: number = 2500): void {
+    this.notificationText.setText(message);
+    this.notificationText.setColor(color);
+    this.notificationText.setAlpha(1);
+    this.notificationText.setVisible(true);
+
+    if (this.notificationTimer) {
+      this.notificationTimer.destroy();
+    }
+
+    this.notificationTimer = this.time.delayedCall(duration, () => {
+      this.tweens.add({
+        targets: this.notificationText,
+        alpha: 0,
+        duration: 500,
+        onComplete: () => this.notificationText.setVisible(false),
+      });
+    });
+  }
+
+  private createHUD(): void {
+    const { width } = this.cameras.main;
+
+    // Level title
+    this.add.text(16, 16, 'THE WIZARD HILL', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#8844ff',
+    }).setScrollFactor(0).setDepth(100);
+
+    // Controls
+    this.add.text(16, 34, 'WASD: Move | Space: Jump | E: Interact', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#555577',
+    }).setScrollFactor(0).setDepth(100);
+
+    // Energy bar
+    this.energyBar = this.add.graphics();
+    this.energyBar.setScrollFactor(0).setDepth(100);
+
+    // Challenge counter
+    this.challengeCounter = this.add.text(width - 16, 16, 'Challenges: 0/3', {
+      fontFamily: 'monospace', fontSize: '11px', color: '#ffaa00',
+    }).setOrigin(1, 0).setScrollFactor(0).setDepth(100);
+
+    // State text
+    this.stateText = this.add.text(16, 72, '', {
+      fontFamily: 'monospace', fontSize: '9px', color: '#888899',
+    }).setScrollFactor(0).setDepth(100);
+
+    // Notification text (center screen)
+    this.notificationText = this.add.text(width / 2, 80, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#ffffff',
+      align: 'center', wordWrap: { width: 500 },
+      backgroundColor: '#000000aa', padding: { x: 12, y: 6 },
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(150).setVisible(false);
+  }
+
+  private updateHUD(): void {
+    // Energy bar
+    this.energyBar.clear();
+    const barX = 16, barY = 52, barW = 120, barH = 10;
+    this.energyBar.fillStyle(0x222233, 0.8);
+    this.energyBar.fillRect(barX, barY, barW, barH);
+
+    const pct = this.player.getEnergyPercent();
+    const color = pct > 0.5 ? 0x00ff88 : pct > 0.25 ? 0xffaa00 : 0xff3333;
+    this.energyBar.fillStyle(color, 1);
+    this.energyBar.fillRect(barX + 1, barY + 1, (barW - 2) * pct, barH - 2);
+    this.energyBar.lineStyle(1, 0x4a4a6a, 1);
+    this.energyBar.strokeRect(barX, barY, barW, barH);
+
+    // Challenge counter
+    this.challengeCounter.setText(`Challenges: ${this.challengesSolved}/3`);
+
+    // State text
+    this.stateText.setText(`Energy: ${Math.round(this.player.energy)} | ${this.player.emotionalState}`);
+  }
+}
