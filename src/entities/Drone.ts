@@ -148,6 +148,13 @@ export class Drone {
   }
 
   /**
+   * Check if the drone is actively carrying the player.
+   */
+  isCarrying(): boolean {
+    return this.carriedPlayer !== null;
+  }
+
+  /**
    * Update per frame (animation only).
    */
   update(): void {

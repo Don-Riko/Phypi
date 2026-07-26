@@ -129,6 +129,14 @@ export class MagicHillScene extends Phaser.Scene {
     this.trajectoryRenderer.update();
     this.drone.update();
     this.checkDroneBoarding();
+
+    // Safety: ensure player gravity is always on when not being transported
+    if (!this.drone.isCarrying()) {
+      const body = this.player.sprite.body as Phaser.Physics.Arcade.Body;
+      if (!body.allowGravity) {
+        body.allowGravity = true;
+      }
+    }
     this.updateHUD();
   }
 
