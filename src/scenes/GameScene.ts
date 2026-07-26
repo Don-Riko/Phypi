@@ -2,6 +2,10 @@ import Phaser from 'phaser';
 import { Player, EmotionalState } from '../entities/Player';
 import { LevelLoader, LoadedLevel } from '../systems/LevelLoader';
 import { TEST_LEVEL } from '../data/levels/test-level';
+import { TerminalUI } from '../ui/TerminalUI';
+import { TrajectoryRenderer } from '../ui/TrajectoryRenderer';
+import { ChallengeContext } from '../math-engine';
+import { EventBus, GameEvents } from '../systems/EventBus';
 
 /**
  * GameScene - Main gameplay scene.
@@ -14,6 +18,8 @@ export class GameScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: { W: Phaser.Input.Keyboard.Key; A: Phaser.Input.Keyboard.Key; S: Phaser.Input.Keyboard.Key; D: Phaser.Input.Keyboard.Key };
   private interactKey!: Phaser.Input.Keyboard.Key;
+  private terminalUI!: TerminalUI;
+  private trajectoryRenderer!: TrajectoryRenderer;
 
   // HUD elements
   private energyBar!: Phaser.GameObjects.Graphics;
@@ -25,6 +31,8 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.levelLoader = new LevelLoader(this);
+    this.terminalUI = new TerminalUI(this);
+    this.trajectoryRenderer = new TrajectoryRenderer(this);
 
     this.createWorld();
     this.loadLevel();
@@ -32,13 +40,19 @@ export class GameScene extends Phaser.Scene {
     this.setupCamera();
     this.setupInput();
     this.setupCollisions();
+    this.setupEvents();
     this.createHUD();
   }
 
   update(): void {
-    this.handlePlayerInput();
+    // Don't process player input while terminal is open
+    if (!this.terminalUI.isOpen()) {
+      this.handlePlayerInput();
+    }
     this.player.update();
     this.updateWorldObjects();
+    this.terminalUI.update();
+    this.trajectoryRenderer.update();
     this.updateHUD();
   }
 
@@ -221,14 +235,70 @@ export class GameScene extends Phaser.Scene {
    * Handle interaction with nearby objects.
    */
   private handleInteraction(): void {
+    if (this.terminalUI.isOpen()) return;
+
     for (const interactive of this.level.interactives) {
       if (interactive.isPlayerNear) {
         const result = interactive.interact();
-        console.log(`[Interact] ${result.type}:${result.id}`, result.data);
-        this.player.setEmotion(EmotionalState.Processing, 1500);
+
+        if (result.type === 'terminal') {
+          // Open mathematical terminal with challenge data
+          const challenge: ChallengeContext = {
+            id: result.data.challenge as string ?? result.id,
+            concept: 'functions',
+            allowedOperations: ['+', '-', '*', '/', '^', '(', ')'],
+            objective: 'Create a trajectory to reach the target platform',
+            targetPoints: [{ x: 5, y: 7 }],
+            xRange: { min: -2, max: 10, step: 0.25 },
+          };
+          this.terminalUI.open(challenge);
+          this.player.setEmotion(EmotionalState.Processing, 0);
+        } else if (result.type === 'item') {
+          // Handle item pickup
+          const energy = result.data.restoreEnergy as number;
+          if (energy) {
+            this.player.restoreEnergy(energy);
+          }
+        } else {
+          this.player.setEmotion(EmotionalState.Alert, 1500);
+        }
         break;
       }
     }
+  }
+
+  /**
+   * Set up event listeners for game events.
+   */
+  private setupEvents(): void {
+    EventBus.on(GameEvents.SOLUTION_VALID, (data: unknown) => {
+      const { result } = data as { challengeId: string; result: { trajectory: Array<{ x: number; y: number }> } };
+      this.player.setEmotion(EmotionalState.Success, 3000);
+
+      // Show trajectory in game world at the terminal location
+      if (result.trajectory) {
+        // Find the terminal that was used
+        for (const interactive of this.level.interactives) {
+          if (interactive.isPlayerNear && interactive.type === 'terminal') {
+            this.trajectoryRenderer.showTrajectory(
+              result.trajectory,
+              interactive.sprite.x ?? this.player.sprite.x,
+              interactive.sprite.y ?? this.player.sprite.y - 30,
+              15
+            );
+            break;
+          }
+        }
+      }
+    });
+
+    EventBus.on(GameEvents.SOLUTION_FAILED, () => {
+      this.player.setEmotion(EmotionalState.Confused, 2000);
+    });
+
+    EventBus.on(GameEvents.TERMINAL_CLOSED, () => {
+      this.player.setEmotion(EmotionalState.Normal);
+    });
   }
 
   /**
