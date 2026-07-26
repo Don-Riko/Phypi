@@ -107,11 +107,27 @@ export class Drone {
     this.onArrival = onArrival;
 
     // Build path: follow trajectory shape, but END at the real checkpoint destination
-    const sampled = this.samplePath(trajectory, 15);
-    // Replace last point with actual destination (checkpoint position)
-    sampled.push({ x: destinationX, y: destinationY });
+    // Clamp all points so drone never exceeds destination height (no overshooting)
+    const minY = Math.min(startY, destinationY) - 50; // Allow 50px above destination max
+    const sampled = this.samplePath(trajectory, 15).map(p => ({
+      x: p.x,
+      y: Math.max(minY, p.y), // Clamp: don't go higher than destination - 50
+    }));
 
-    this.path = sampled;
+    // Trim points that go backwards or overshoot past destination X
+    const clampedPath: Array<{ x: number; y: number }> = [];
+    for (const p of sampled) {
+      clampedPath.push(p);
+      // If we've passed the destination X, stop adding intermediate points
+      if (Math.abs(p.x - destinationX) < 30 && Math.abs(p.y - destinationY) < 60) {
+        break;
+      }
+    }
+
+    // Final point is always the exact destination
+    clampedPath.push({ x: destinationX, y: destinationY });
+
+    this.path = clampedPath;
 
     // Position at start
     this.sprite.setPosition(startX, startY - 30);
@@ -156,25 +172,27 @@ export class Drone {
     }
 
     // Follow path — drone maintains MIN_CLEARANCE above the trajectory
+    // Clamp within world bounds (never go above Y=20 or below world height)
     if (this.pathIndex < this.path.length) {
       const target = this.path[this.pathIndex];
-      // Drone flies at MIN_CLEARANCE above the path point
       const targetX = target.x;
-      const targetY = target.y - this.MIN_CLEARANCE;
+      // Clamp Y: drone never goes above Y=20 (viewport top margin)
+      const targetY = Math.max(20, target.y - this.MIN_CLEARANCE);
 
       const dx = targetX - this.sprite.x;
       const dy = targetY - this.sprite.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       if (dist < this.speed * 3) {
-        // Close enough — advance to next waypoint
         this.pathIndex++;
       } else {
-        // Move toward current waypoint (smooth interpolation)
         const moveSpeed = Math.min(this.speed, dist * 0.08);
         this.sprite.x += (dx / dist) * moveSpeed;
         this.sprite.y += (dy / dist) * moveSpeed;
       }
+
+      // Clamp drone position within level bounds
+      this.sprite.y = Math.max(20, this.sprite.y);
 
       this.updateCarriedPlayer();
     } else {
