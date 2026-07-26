@@ -10,9 +10,25 @@ export interface SaveData {
   stars: Record<string, number>;
   tokens: number;
   checkpoints: Record<string, string>; // levelId -> checkpointId
+  checkpointState: CheckpointSaveState | null; // Full state at last checkpoint
   settings: GameSettings;
   stats: GameStats;
   lastSaved: number; // timestamp
+}
+
+/**
+ * Full game state snapshot taken at a checkpoint.
+ * Used to restore the exact moment when the player reached the checkpoint.
+ */
+export interface CheckpointSaveState {
+  levelId: string;
+  checkpointId: string;
+  playerX: number;
+  playerY: number;
+  hp: number;
+  energy: number;
+  challengesSolved: number;
+  timestamp: number;
 }
 
 export interface GameSettings {
@@ -41,6 +57,7 @@ function createDefaultSave(): SaveData {
     stars: {},
     tokens: 0,
     checkpoints: {},
+    checkpointState: null,
     settings: {
       musicVolume: 0.7,
       sfxVolume: 0.8,
@@ -142,6 +159,36 @@ class SaveManagerSystem {
   setCheckpoint(levelId: string, checkpointId: string): void {
     this.data.checkpoints[levelId] = checkpointId;
     this.save();
+  }
+
+  /**
+   * Save full game state at a checkpoint.
+   */
+  saveCheckpointState(state: CheckpointSaveState): void {
+    this.data.checkpointState = state;
+    this.save();
+  }
+
+  /**
+   * Get the saved checkpoint state (or null if none).
+   */
+  getCheckpointState(): CheckpointSaveState | null {
+    return this.data.checkpointState;
+  }
+
+  /**
+   * Clear checkpoint state (e.g. when level is completed).
+   */
+  clearCheckpointState(): void {
+    this.data.checkpointState = null;
+    this.save();
+  }
+
+  /**
+   * Check if there's a saved game to continue.
+   */
+  hasContinue(): boolean {
+    return this.data.checkpointState !== null;
   }
 
   /**

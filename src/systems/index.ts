@@ -8,6 +8,6 @@ export { SceneManager } from './SceneManager';
 export { AudioManager } from './AudioManager';
 export { LevelLoader } from './LevelLoader';
 
-export type { SaveData, GameSettings, GameStats } from './SaveManager';
+export type { SaveData, GameSettings, GameStats, CheckpointSaveState } from './SaveManager';
 export type { TransitionConfig } from './SceneManager';
 export type { LevelData, LoadedLevel } from './LevelLoader';

@@ -8,7 +8,7 @@ import { PauseMenu } from '../ui/PauseMenu';
 import { DialogueBox, DialogueMessage } from '../ui/DialogueBox';
 import { ChallengeContext } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
-import { SaveManager } from '../systems/SaveManager';
+import { SaveManager, CheckpointSaveState } from '../systems/SaveManager';
 
 /**
  * MagicHillScene - First complete level: "The Wizard Hill"
@@ -56,6 +56,17 @@ export class MagicHillScene extends Phaser.Scene {
     super({ key: 'MagicHillScene' });
   }
 
+  private continueState: CheckpointSaveState | null = null;
+
+  init(data?: { continueFromCheckpoint?: boolean }): void {
+    // If continuing from checkpoint, load saved state
+    if (data?.continueFromCheckpoint) {
+      this.continueState = SaveManager.getCheckpointState();
+    } else {
+      this.continueState = null;
+    }
+  }
+
   create(): void {
     this.levelLoader = new LevelLoader(this);
     this.terminalUI = new TerminalUI(this);
@@ -71,6 +82,12 @@ export class MagicHillScene extends Phaser.Scene {
     this.createBackground();
     this.loadLevel();
     this.createPlayer();
+
+    // Restore checkpoint state if continuing
+    if (this.continueState) {
+      this.restoreFromCheckpoint(this.continueState);
+      this.continueState = null;
+    }
     this.createDeathBox();
     this.setupCamera();
     this.setupInput();
@@ -272,6 +289,30 @@ export class MagicHillScene extends Phaser.Scene {
     fadeGraphics.fillRect(0, worldHeight - 40, worldWidth, 60);
     fadeGraphics.fillStyle(0x000000, 0.4);
     fadeGraphics.fillRect(0, worldHeight - 80, worldWidth, 40);
+  }
+
+  /**
+   * Restore game state from a saved checkpoint.
+   */
+  private restoreFromCheckpoint(state: CheckpointSaveState): void {
+    this.player.sprite.setPosition(state.playerX, state.playerY);
+    this.player.sprite.setVelocity(0, 0);
+    this.player.hp = state.hp;
+    this.player.energy = state.energy;
+    this.challengesSolved = state.challengesSolved;
+    this.lastActivatedCheckpoint = state.checkpointId;
+
+    // Activate all checkpoints up to and including the saved one
+    const checkpointOrder = MAGIC_HILL_LEVEL.checkpoints ?? [];
+    for (const cp of this.level.checkpoints) {
+      const cpIndex = checkpointOrder.findIndex(c => c.id === cp.id);
+      const savedIndex = checkpointOrder.findIndex(c => c.id === state.checkpointId);
+      if (cpIndex <= savedIndex) {
+        cp.activate();
+      }
+    }
+
+    this.showNotification('Progress restored', '#00ff88', 2000);
   }
 
   private createPlayer(): void {
@@ -520,8 +561,21 @@ export class MagicHillScene extends Phaser.Scene {
       checkpoint.activate();
       this.lastActivatedCheckpoint = checkpoint.id;
       this.player.setEmotion(EmotionalState.Success, 1000);
+      this.showNotification('Checkpoint activated — progress saved', '#00ff88');
+
+      // Save full game state at this checkpoint
+      const state: CheckpointSaveState = {
+        levelId: 'magic_hill',
+        checkpointId: checkpoint.id,
+        playerX: this.player.sprite.x,
+        playerY: this.player.sprite.y,
+        hp: this.player.hp,
+        energy: this.player.energy,
+        challengesSolved: this.challengesSolved,
+        timestamp: Date.now(),
+      };
       SaveManager.setCheckpoint('magic_hill', checkpoint.id);
-      this.showNotification('Checkpoint activated', '#00ff88');
+      SaveManager.saveCheckpointState(state);
     }
   }
 
@@ -689,6 +743,7 @@ export class MagicHillScene extends Phaser.Scene {
     // Save progress
     SaveManager.completeLevel('magic_hill', stars);
     SaveManager.addTokens(stars * 25);
+    SaveManager.clearCheckpointState(); // Level done, no need to continue
 
     // Results overlay
     const overlay = this.add.graphics();

@@ -8,13 +8,18 @@ import Phaser from 'phaser';
  */
 export class PreloadScene extends Phaser.Scene {
   private nextScene: string = 'MagicHillScene';
+  private sceneData: Record<string, unknown> = {};
 
   constructor() {
     super({ key: 'PreloadScene' });
   }
 
-  init(data?: { nextScene?: string }): void {
+  init(data?: { nextScene?: string; continueFromCheckpoint?: boolean }): void {
     this.nextScene = data?.nextScene ?? 'MagicHillScene';
+    this.sceneData = {};
+    if (data?.continueFromCheckpoint) {
+      this.sceneData.continueFromCheckpoint = true;
+    }
   }
 
   preload(): void {
@@ -29,7 +34,7 @@ export class PreloadScene extends Phaser.Scene {
 
   create(): void {
     this.ensureAnimations();
-    this.scene.start(this.nextScene);
+    this.scene.start(this.nextScene, this.sceneData);
   }
 
   private showLoadingUI(): void {
