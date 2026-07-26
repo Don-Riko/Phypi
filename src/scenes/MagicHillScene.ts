@@ -5,6 +5,7 @@ import { MAGIC_HILL_LEVEL } from '../data/levels/magic-hill';
 import { TerminalUI } from '../ui/TerminalUI';
 import { TrajectoryRenderer } from '../ui/TrajectoryRenderer';
 import { PauseMenu } from '../ui/PauseMenu';
+import { DialogueBox, DialogueMessage } from '../ui/DialogueBox';
 import { ChallengeContext } from '../math-engine';
 import { EventBus, GameEvents } from '../systems/EventBus';
 import { SaveManager } from '../systems/SaveManager';
@@ -23,6 +24,7 @@ export class MagicHillScene extends Phaser.Scene {
   private terminalUI!: TerminalUI;
   private trajectoryRenderer!: TrajectoryRenderer;
   private pauseMenu!: PauseMenu;
+  private dialogueBox!: DialogueBox;
 
   // Input
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -58,7 +60,8 @@ export class MagicHillScene extends Phaser.Scene {
     this.terminalUI = new TerminalUI(this);
     this.trajectoryRenderer = new TrajectoryRenderer(this);
     this.pauseMenu = new PauseMenu(this);
-    this.pauseMenu.setBlockCheck(() => this.terminalUI.isOpen());
+    this.pauseMenu.setBlockCheck(() => this.terminalUI.isOpen() || this.dialogueBox.isActive());
+    this.dialogueBox = new DialogueBox(this);
     this.challengesSolved = 0;
     this.hatCollected = false;
     this.cinematicActive = false;
@@ -82,6 +85,7 @@ export class MagicHillScene extends Phaser.Scene {
   update(): void {
     if (this.cinematicActive) return;
     if (this.pauseMenu.isOpen()) return;
+    if (this.dialogueBox.isActive()) return;
 
     if (!this.terminalUI.isOpen()) {
       this.handlePlayerInput();
@@ -312,11 +316,39 @@ export class MagicHillScene extends Phaser.Scene {
       this.hatCollected = true;
       this.startHatCinematic();
     } else if (result.eventName === 'level_intro') {
-      this.showNotification(result.data.message as string, '#aaaaff', 4000);
-      this.player.setEmotion(EmotionalState.Alert, 3000);
+      this.player.setEmotion(EmotionalState.Alert, 0);
+      const messages: DialogueMessage[] = [
+        {
+          speaker: 'Transmission',
+          text: result.data.message as string,
+          side: 'left',
+        },
+        {
+          speaker: 'Phy-P1',
+          text: 'Processing... Mission accepted.',
+          side: 'right',
+        },
+      ];
+      this.dialogueBox.showDialogue(messages, () => {
+        this.player.setEmotion(EmotionalState.Normal);
+      });
     } else if (result.eventName === 'challenge_hint') {
-      this.showNotification(result.data.message as string, '#ffaa00', 3000);
-      this.player.setEmotion(EmotionalState.Alert, 2000);
+      this.player.setEmotion(EmotionalState.Alert, 0);
+      const messages: DialogueMessage[] = [
+        {
+          speaker: 'System',
+          text: result.data.message as string,
+          side: 'left',
+        },
+        {
+          speaker: 'Phy-P1',
+          text: 'Analyzing... Searching for solution.',
+          side: 'right',
+        },
+      ];
+      this.dialogueBox.showDialogue(messages, () => {
+        this.player.setEmotion(EmotionalState.Normal);
+      });
     }
   }
 
