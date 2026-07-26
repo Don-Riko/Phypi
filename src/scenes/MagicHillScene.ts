@@ -83,17 +83,18 @@ export class MagicHillScene extends Phaser.Scene {
     this.loadLevel();
     this.createPlayer();
 
-    // Restore checkpoint state if continuing
-    if (this.continueState) {
-      this.restoreFromCheckpoint(this.continueState);
-      this.continueState = null;
-    }
     this.createDeathBox();
     this.setupCamera();
     this.setupInput();
     this.setupCollisions();
     this.setupEvents();
     this.createHUD();
+
+    // Restore checkpoint state if continuing (after HUD is ready)
+    if (this.continueState) {
+      this.restoreFromCheckpoint(this.continueState);
+      this.continueState = null;
+    }
 
     // Fade in
     this.cameras.main.fadeIn(800);
