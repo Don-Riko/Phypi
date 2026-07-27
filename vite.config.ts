@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import path from 'path';
 
 export default defineConfig({
+  // Base path para GitHub Pages: https://<user>.github.io/Phypi/
+  base: '/Phypi/',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
