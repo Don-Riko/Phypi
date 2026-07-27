@@ -54,34 +54,37 @@ export class PreloadScene extends Phaser.Scene {
       percentText.setText(`${Math.round(value * 100)}%`);
     });
 
+    // Base URL para assets (funciona en dev y en GitHub Pages)
+    const base = import.meta.env.BASE_URL;
+
     // Player
-    this.load.spritesheet('phyp1_idle', '/assets/sprites/player/phyp1_idle.png', { frameWidth: 32, frameHeight: 32 });
-    this.load.spritesheet('phyp1_walk', '/assets/sprites/player/phyp1_walk.png', { frameWidth: 32, frameHeight: 32 });
-    this.load.image('phyp1_jump', '/assets/sprites/player/phyp1_jump.png');
-    this.load.image('phyp1_normal', '/assets/sprites/player/phyp1_normal.png');
-    this.load.image('phyp1_alert', '/assets/sprites/player/phyp1_alert.png');
-    this.load.image('phyp1_danger', '/assets/sprites/player/phyp1_danger.png');
-    this.load.image('phyp1_confused', '/assets/sprites/player/phyp1_confused.png');
-    this.load.image('phyp1_success', '/assets/sprites/player/phyp1_success.png');
-    this.load.image('phyp1_processing', '/assets/sprites/player/phyp1_processing.png');
+    this.load.spritesheet('phyp1_idle', `${base}assets/sprites/player/phyp1_idle.png`, { frameWidth: 32, frameHeight: 32 });
+    this.load.spritesheet('phyp1_walk', `${base}assets/sprites/player/phyp1_walk.png`, { frameWidth: 32, frameHeight: 32 });
+    this.load.image('phyp1_jump', `${base}assets/sprites/player/phyp1_jump.png`);
+    this.load.image('phyp1_normal', `${base}assets/sprites/player/phyp1_normal.png`);
+    this.load.image('phyp1_alert', `${base}assets/sprites/player/phyp1_alert.png`);
+    this.load.image('phyp1_danger', `${base}assets/sprites/player/phyp1_danger.png`);
+    this.load.image('phyp1_confused', `${base}assets/sprites/player/phyp1_confused.png`);
+    this.load.image('phyp1_success', `${base}assets/sprites/player/phyp1_success.png`);
+    this.load.image('phyp1_processing', `${base}assets/sprites/player/phyp1_processing.png`);
 
     // World
-    this.load.image('platform', '/assets/sprites/world/platform.png');
-    this.load.image('ground', '/assets/sprites/world/ground.png');
-    this.load.image('magic_platform', '/assets/sprites/world/magic_platform.png');
-    this.load.image('spike', '/assets/sprites/world/spike.png');
+    this.load.image('platform', `${base}assets/sprites/world/platform.png`);
+    this.load.image('ground', `${base}assets/sprites/world/ground.png`);
+    this.load.image('magic_platform', `${base}assets/sprites/world/magic_platform.png`);
+    this.load.image('spike', `${base}assets/sprites/world/spike.png`);
 
     // Objects
-    this.load.image('terminal', '/assets/sprites/objects/terminal.png');
-    this.load.image('energy_orb', '/assets/sprites/objects/energy_orb.png');
-    this.load.image('magic_hat', '/assets/sprites/objects/magic_hat.png');
-    this.load.image('checkpoint', '/assets/sprites/objects/checkpoint.png');
-    this.load.image('checkpoint_active', '/assets/sprites/objects/checkpoint_active.png');
+    this.load.image('terminal', `${base}assets/sprites/objects/terminal.png`);
+    this.load.image('energy_orb', `${base}assets/sprites/objects/energy_orb.png`);
+    this.load.image('magic_hat', `${base}assets/sprites/objects/magic_hat.png`);
+    this.load.image('checkpoint', `${base}assets/sprites/objects/checkpoint.png`);
+    this.load.image('checkpoint_active', `${base}assets/sprites/objects/checkpoint_active.png`);
 
     // UI
-    this.load.image('star_filled', '/assets/sprites/ui/star_filled.png');
-    this.load.image('star_empty', '/assets/sprites/ui/star_empty.png');
-    this.load.image('energy_icon', '/assets/sprites/ui/energy_icon.png');
+    this.load.image('star_filled', `${base}assets/sprites/ui/star_filled.png`);
+    this.load.image('star_empty', `${base}assets/sprites/ui/star_empty.png`);
+    this.load.image('energy_icon', `${base}assets/sprites/ui/energy_icon.png`);
   }
 
   create(): void {
