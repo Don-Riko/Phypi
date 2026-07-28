@@ -91,7 +91,7 @@ Optimización, velocidad, tiempo y energía en un entorno industrial.
 | Motor de juego | Phaser 3 |
 | Bundler | Vite |
 | Testing | Vitest |
-| Despliegue | AWS Free Tier (S3 + CloudFront) |
+| Despliegue | GitHub Pages (temporal) / AWS Free Tier (próximamente) |
 | Persistencia | LocalStorage (browser) |
 
 ---
@@ -174,13 +174,59 @@ Un niño se queda dormido sobre un cómic que presenta a un misterioso robot lla
 
 ## ☁️ Despliegue
 
-El juego se despliega como aplicación web estática usando AWS Free Tier:
+### Demo en vivo
+
+> 🌐 **[Jugar Phy-P1 Demo](https://don-riko.github.io/Phypi/)**
+
+Actualmente el proyecto se encuentra desplegado temporalmente en **GitHub Pages** mientras se resuelve la configuración técnica del entorno en AWS. Una vez completada la migración a AWS (S3 + CloudFront), este README se actualizará con el nuevo enlace de producción.
+
+| Entorno | URL | Estado |
+|---------|-----|:------:|
+| GitHub Pages (temporal) | https://don-riko.github.io/Phypi/ | ✅ Activo |
+| AWS Free Tier (definitivo) | *Pendiente* | 🔧 En configuración |
+
+El juego es una aplicación web estática — corre completamente en tu navegador. Sin backend requerido, sin costos recurrentes.
+
+---
+
+## 🕹️ Modo Tutorial
+
+Si el gameplay se vuelve complejo o es tu primera vez jugando, puedes activar el **Modo Tutorial** para recibir guías contextuales en cada desafío.
+
+### ¿Cómo activarlo?
+
+Al iniciar el juego, presiona la tecla **`T`** para activar el modo tutorial.
 
 ```
-Build local → S3 Bucket → CloudFront → URL pública (HTTPS)
+┌──────────────────────────────────────┐
+│  Pantalla de inicio                  │
+│                                      │
+│  Presiona  [T]  → Modo Tutorial ON  │
+│  Presiona  [ENTER]  → Juego normal  │
+│                                      │
+└──────────────────────────────────────┘
 ```
 
-Sin backend requerido para la demo. Sin costos recurrentes.
+### ¿Qué ofrece el modo tutorial?
+
+| Característica | Descripción |
+|----------------|-------------|
+| **Hints visuales** | Muestra pistas sobre el tipo de función necesaria (`y = a*x + b`, `y = -x^2 + b*x`, etc.) |
+| **Guía sin respuestas** | Te orienta hacia la estructura de la solución, sin revelar los valores exactos |
+| **Tips contextuales** | Explica conceptos como pendiente, arco, crecimiento según el desafío actual |
+| **Progresivo** | Las pistas se adaptan: más detalle en los primeros desafíos, menos en los avanzados |
+
+### Controles durante el juego
+
+| Tecla | Acción |
+|:-----:|--------|
+| `←` `→` | Mover a Phy-P1 |
+| `↑` / `Espacio` | Saltar |
+| `E` | Interactuar con terminales |
+| `T` | Activar/desactivar hints de tutorial |
+| `ESC` | Menú de pausa |
+
+> **Tip:** El modo tutorial no afecta la puntuación. Puedes activarlo y desactivarlo en cualquier momento sin perder progreso.
 
 ---
 
