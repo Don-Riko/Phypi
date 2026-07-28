@@ -91,7 +91,7 @@ Optimization, speed, time, and energy in an industrial environment.
 | Game Engine | Phaser 3 |
 | Bundler | Vite |
 | Testing | Vitest |
-| Deployment | AWS Free Tier (S3 + CloudFront) |
+| Deployment | GitHub Pages (temporary) / AWS Free Tier (coming soon) |
 | Persistence | LocalStorage (browser) |
 
 ---
@@ -174,13 +174,59 @@ A child falls asleep over a comic book featuring a mysterious robot called Phy-P
 
 ## ☁️ Deployment
 
-The game is deployed as a static web application using AWS Free Tier:
+### Live Demo
+
+> 🌐 **[Play Phy-P1 Demo](https://don-riko.github.io/Phypi/)**
+
+The project is currently deployed temporarily on **GitHub Pages** while the technical configuration for the AWS environment is being resolved. Once the migration to AWS (S3 + CloudFront) is complete, this README will be updated with the new production link.
+
+| Environment | URL | Status |
+|-------------|-----|:------:|
+| GitHub Pages (temporary) | https://don-riko.github.io/Phypi/ | ✅ Active |
+| AWS Free Tier (final) | *Pending* | 🔧 In configuration |
+
+The game is a static web application — it runs entirely in your browser. No backend required, no recurring costs.
+
+---
+
+## 🕹️ Tutorial Mode
+
+If the gameplay becomes complex or it's your first time playing, you can activate **Tutorial Mode** to receive contextual guides on each challenge.
+
+### How to activate it?
+
+When the game starts, press the **`T`** key to enable tutorial mode.
 
 ```
-Local build → S3 Bucket → CloudFront → Public URL (HTTPS)
+┌──────────────────────────────────────┐
+│  Start screen                        │
+│                                      │
+│  Press  [T]  → Tutorial Mode ON     │
+│  Press  [ENTER]  → Normal gameplay   │
+│                                      │
+└──────────────────────────────────────┘
 ```
 
-No backend required for the demo. No recurring costs.
+### What does tutorial mode offer?
+
+| Feature | Description |
+|---------|-------------|
+| **Visual hints** | Shows clues about the type of function needed (`y = a*x + b`, `y = -x^2 + b*x`, etc.) |
+| **Guidance without answers** | Points you toward the solution structure without revealing exact values |
+| **Contextual tips** | Explains concepts like slope, arc, growth depending on the current challenge |
+| **Progressive** | Hints adapt: more detail on early challenges, less on advanced ones |
+
+### In-game Controls
+
+| Key | Action |
+|:---:|--------|
+| `←` `→` | Move Phy-P1 |
+| `↑` / `Space` | Jump |
+| `E` | Interact with terminals |
+| `T` | Toggle tutorial hints |
+| `ESC` | Pause menu |
+
+> **Tip:** Tutorial mode does not affect your score. You can toggle it on and off at any time without losing progress.
 
 ---
 
