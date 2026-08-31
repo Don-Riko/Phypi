@@ -1,4 +1,5 @@
 import { Token, TokenType } from './types';
+import { normalizeNotation } from './notation';
 
 /**
  * Allowed function names in the math engine.
@@ -25,7 +26,9 @@ export class Lexer {
   private position: number = 0;
 
   constructor(input: string) {
-    this.input = input.replace(/\s+/g, ''); // Strip whitespace
+    // Normalize alternative notation (**, ×, ÷, superscripts, implicit mult, etc.)
+    const stripped = input.replace(/\s+/g, '');
+    this.input = normalizeNotation(stripped).normalized;
   }
 
   /**
