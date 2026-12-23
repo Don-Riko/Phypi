@@ -7,7 +7,7 @@ enum SoundCategory { MUSIC, SFX, UI }
 var _music_player: AudioStreamPlayer = null
 var _current_music_key: String = ""
 var music_volume: float = 0.7
-sfx_volume: float = 0.8
+var sfx_volume: float = 0.8
 var _is_muted: bool = false
 
 

@@ -324,11 +324,10 @@ func _update_live_preview() -> void:
 	_clear_preview()
 	if current_challenge.is_empty() or _input_line.text.strip_edges().is_empty():
 		return
-	var engine := _math_engine
 	var preview_context := current_challenge.duplicate(true)
 	preview_context["id"] = "__preview__"
-	var result := engine.evaluate(_input_line.text, preview_context)
-	engine.reset_attempts("__preview__")
+	var result := _math_engine.evaluate(_input_line.text, preview_context)
+	_math_engine.reset_attempts("__preview__")
 	if not result.get("valid", false) or result.get("trajectory", []).size() < 2:
 		return
 	_ensure_preview()

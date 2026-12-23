@@ -4,7 +4,7 @@ extends RefCounted
 const Lexer = preload("res://scripts/math_engine/lexer.gd")
 const Parser = preload("res://scripts/math_engine/parser.gd")
 const Evaluator = preload("res://scripts/math_engine/evaluator.gd")
-const Engine = preload("res://scripts/math_engine/math_engine.gd")
+const EngineScript = preload("res://scripts/math_engine/math_engine.gd")
 
 var failures: int = 0
 var checks: int = 0
@@ -146,7 +146,7 @@ func _test_evaluator() -> void:
 
 
 func _test_engine() -> void:
-	var engine = Engine.new()
+	var engine = EngineScript.new()
 	var result: Dictionary = engine.evaluate("y = x + 2", {
 		"id": "test_01",
 		"concept": "functions",

@@ -6,7 +6,7 @@ const TestMathEngine = preload("res://tests/test_math_engine.gd")
 const TestNotation = preload("res://tests/test_notation.gd")
 
 
-func _init() -> void:
+func _initialize() -> void:
 	var total_failures := 0
 	var total_checks := 0
 

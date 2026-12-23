@@ -57,8 +57,8 @@ func _ready() -> void:
 	camera.limit_bottom = int(world_height)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 5.0
-	camera.make_current()
 	add_child(camera)
+	camera.make_current()
 
 	hud = Hud.new()
 	add_child(hud)

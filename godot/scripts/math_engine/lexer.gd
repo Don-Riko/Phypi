@@ -81,7 +81,6 @@ func _next_token() -> Dictionary:
 			return {"type": TokenType.COMMA, "value": ",", "position": start}
 		_:
 			position = start
-			push_error("Caracter inesperado '%s' en posicion %d" % [character, start])
 			return {"_error": "Caracter inesperado '%s' en posicion %d" % [character, start]}
 
 

@@ -39,8 +39,7 @@ func activate(player_x: float, player_y: float, transport_mode: String, dest_x: 
 	visible = true
 
 	var tween := create_tween()
-	tween.tween_property(self, "position", Vector2(player_x + 30.0, player_y - 60.0), 1.2)
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "position", Vector2(player_x + 30.0, player_y - 60.0), 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.finished.connect(func(): is_arriving = false)
 
 
@@ -54,8 +53,7 @@ func start_transport(player: CharacterBody2D) -> void:
 
 	var target := Vector2(destination.x, destination.y - MIN_CLEARANCE)
 	var tween := create_tween()
-	tween.tween_property(self, "position", target, 3.0)
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(self, "position", target, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.finished.connect(_arrived_at_target)
 
 
@@ -96,8 +94,7 @@ func _arrived_at_target() -> void:
 	get_tree().create_timer(0.5).timeout.connect(func():
 		var tween := create_tween()
 		tween.set_parallel(true)
-		tween.tween_property(self, "position:y", position.y - 200.0, 1.0)
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tween.tween_property(self, "position:y", position.y - 200.0, 1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		tween.tween_property(self, "modulate:a", 0.0, 1.0)
 		tween.chain().tween_callback(deactivate)
 	)

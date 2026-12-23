@@ -2,7 +2,7 @@ extends RefCounted
 ## Pruebas de normalizacion de notacion portadas desde tests/notation.test.ts.
 
 const Notation = preload("res://scripts/math_engine/notation.gd")
-const Engine = preload("res://scripts/math_engine/math_engine.gd")
+const EngineScript = preload("res://scripts/math_engine/math_engine.gd")
 
 var failures: int = 0
 var checks: int = 0
@@ -28,7 +28,7 @@ func run() -> int:
 	_check(Notation.normalize("cos(2x)").normalized == "cos(2*x)", "notacion: funcion con multiplicacion implicita")
 	_check(Notation.normalize("2**n").applied.has("double_star_power"), "notacion: reglas aplicadas")
 
-	var engine = Engine.new()
+	var engine = EngineScript.new()
 	_check(engine.evaluate_at("2**3", 0) == 8.0, "integracion: ** como potencia")
 	_check(engine.evaluate_at("x**2", 4) == 16.0, "integracion: x**2")
 	_check(engine.evaluate_at("3x", 5) == 15.0, "integracion: multiplicacion implicita")

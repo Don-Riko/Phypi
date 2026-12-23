@@ -74,8 +74,8 @@ func _ready() -> void:
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 5.0
 	camera.position = player.position
-	camera.make_current()
 	add_child(camera)
+	camera.make_current()
 
 	# UI.
 	terminal_ui = TerminalUI.new()
@@ -388,7 +388,7 @@ func _restore_from_checkpoint(state: Dictionary) -> void:
 		var cp_index := _find_checkpoint_index(checkpoint_order, checkpoint.id)
 		if cp_index != -1 and saved_index != -1 and cp_index <= saved_index:
 			checkpoint.activate()
-hud.show_notification("Progress restored", Color(0.0, 1.0, 0.533), 2000)
+	hud.show_notification("Progress restored", Color(0.0, 1.0, 0.533), 2000)
 
 
 func _find_checkpoint_index(checkpoints: Array, checkpoint_id: String) -> int:
