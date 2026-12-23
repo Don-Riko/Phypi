@@ -1,6 +1,6 @@
 extends CharacterBody2D
-## Phy-P1: robot caricaturesco con fisica, emociones y animaciones por frames.
-## Los sprites y sus normal maps se cargan desde assets/sprites y assets/normals.
+## Phy-P1: rectangulo alto con pantalla negra, dos barras-ojo y piernas.
+## Fisica, emociones y animaciones por frames con normal maps.
 
 const SPEED := 200.0
 const JUMP_FORCE := 420.0
@@ -67,7 +67,7 @@ func _ready() -> void:
 
 	var collision := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(26, 30)
+	shape.size = Vector2(16, 28)
 	collision.shape = shape
 	add_child(collision)
 
@@ -303,46 +303,30 @@ func _shake_camera(amount: float) -> void:
 
 
 func _build_body_frames() -> SpriteFrames:
-	var frames := SpriteFrames.new()
-	if frames.has_animation("default"):
-		frames.remove_animation("default")
-	_add_sheet(frames, "idle", "phyp1_idle", 8, 8.0, true)
-	_add_sheet(frames, "walk", "phyp1_walk", 8, 12.0, true)
-	_add_sheet(frames, "jump", "phyp1_jump", 4, 14.0, false)
-	_add_sheet(frames, "fall", "phyp1_fall", 2, 8.0, true)
-	_add_sheet(frames, "land", "phyp1_land", 3, 18.0, false)
-	return frames
+	return SpriteAssets.build_sprite_frames("player", [
+		{"name": "idle", "file": "phyp1_idle", "count": 8, "fps": 8.0, "loop": true},
+		{"name": "walk", "file": "phyp1_walk", "count": 8, "fps": 12.0, "loop": true},
+		{"name": "jump", "file": "phyp1_jump", "count": 4, "fps": 14.0, "loop": false},
+		{"name": "fall", "file": "phyp1_fall", "count": 2, "fps": 8.0, "loop": true},
+		{"name": "land", "file": "phyp1_land", "count": 3, "fps": 18.0, "loop": false},
+	], SpriteAssets.PLAYER_FRAME)
 
 
 func _build_emotion_frames() -> SpriteFrames:
-	var frames := SpriteFrames.new()
-	if frames.has_animation("default"):
-		frames.remove_animation("default")
-	_add_sheet(frames, "normal", "phyp1_normal", 4, 6.0, true)
-	_add_sheet(frames, "alert", "phyp1_alert", 4, 8.0, true)
-	_add_sheet(frames, "danger", "phyp1_danger", 4, 10.0, true)
-	_add_sheet(frames, "confused", "phyp1_confused", 4, 7.0, true)
-	_add_sheet(frames, "success", "phyp1_success", 4, 8.0, true)
-	_add_sheet(frames, "processing", "phyp1_processing", 4, 8.0, true)
-	_add_sheet(frames, "hit", "phyp1_hit", 4, 16.0, false)
-	_add_sheet(frames, "death", "phyp1_death", 6, 10.0, false)
-	return frames
-
-
-func _add_sheet(frames: SpriteFrames, animation: String, file: String, count: int, fps: float, loop: bool) -> void:
-	frames.add_animation(animation)
-	frames.set_animation_speed(animation, fps)
-	frames.set_animation_loop(animation, loop)
-	var sheet: Texture2D = load("res://assets/sprites/player/%s.png" % file)
-	var normal_path := "res://assets/normals/player/%s_n.png" % file
-	var normal_sheet: Texture2D = load(normal_path) if ResourceLoader.exists(normal_path) else null
-	for i in range(count):
-		var region := Rect2(i * 32, 0, 32, 32)
-		frames.add_frame(animation, SpriteAssets.frame(sheet, normal_sheet, region))
+	return SpriteAssets.build_sprite_frames("player", [
+		{"name": "normal", "file": "phyp1_normal", "count": 4, "fps": 6.0, "loop": true},
+		{"name": "alert", "file": "phyp1_alert", "count": 4, "fps": 8.0, "loop": true},
+		{"name": "danger", "file": "phyp1_danger", "count": 4, "fps": 10.0, "loop": true},
+		{"name": "confused", "file": "phyp1_confused", "count": 4, "fps": 7.0, "loop": true},
+		{"name": "success", "file": "phyp1_success", "count": 4, "fps": 8.0, "loop": true},
+		{"name": "processing", "file": "phyp1_processing", "count": 4, "fps": 8.0, "loop": true},
+		{"name": "hit", "file": "phyp1_hit", "count": 4, "fps": 16.0, "loop": false},
+		{"name": "death", "file": "phyp1_death", "count": 6, "fps": 10.0, "loop": false},
+	], SpriteAssets.PLAYER_FRAME)
 
 
 func _draw() -> void:
 	if emotional_state != EmotionalState.NORMAL:
 		var color := get_emotion_color()
 		color.a = 0.5
-		draw_rect(Rect2(-17, -17, 34, 34), color, false, 2.0)
+		draw_rect(Rect2(-10, -15, 20, 30), color, false, 2.0)

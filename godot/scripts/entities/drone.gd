@@ -1,28 +1,53 @@
 extends Node2D
-## Dron aliado de transporte. Puerto de Drone.ts.
-## Usa tweens para garantizar la llegada al destino.
+## Dron-X1: aliado de transporte con ciclo completo de animaciones.
+##
+## Fases:
+##   arrive  -> vuela hasta el jugador (tween + animacion de llegada)
+##   hover   -> espera a que el jugador se acerque
+##   hook    -> despliega la garra y engancha (o acopla en modo plataforma)
+##   carry   -> vuela hasta el destino con el jugador
+##   release -> suelta al jugador y recoge la garra
+##   leave   -> se retira y desaparece
 
-const WIDTH := 48.0
-const HEIGHT := 24.0
+enum Phase { INACTIVE, ARRIVING, HOVERING, HOOKING, CARRYING, RELEASING, LEAVING }
+
 const MIN_CLEARANCE := 36.0
+const HOOK_ANCHOR := Vector2(0, 16)
+const HOOK_CARRY_OFFSET := Vector2(0, 50)
+const PLATFORM_CARRY_OFFSET := Vector2(0, -24)
 
 var is_active: bool = false
 var mode: String = "hook"
-var is_moving: bool = false
-var is_arriving: bool = false
+var phase: int = Phase.INACTIVE
 var carried_player: CharacterBody2D = null
 var on_arrival: Callable = Callable()
 var destination: Vector2 = Vector2.ZERO
 
-var _eye_blink: bool = false
-var _blink_timer: float = 0.0
-var _fire_frame: int = 0
-var _fire_timer: float = 0.0
+var _sprite: AnimatedSprite2D
+var _hook_progress: float = 0.0
 
 
 func _ready() -> void:
 	visible = false
 	z_index = 15
+	_sprite = AnimatedSprite2D.new()
+	_sprite.sprite_frames = SpriteAssets.build_sprite_frames("drone", [
+		{"name": "arrive", "file": "drone_arrive", "count": 4, "fps": 10.0, "loop": true},
+		{"name": "hover", "file": "drone_hover", "count": 4, "fps": 6.0, "loop": true},
+		{"name": "hook", "file": "drone_hook", "count": 4, "fps": 8.0, "loop": false},
+		{"name": "carry", "file": "drone_carry", "count": 4, "fps": 10.0, "loop": true},
+		{"name": "release", "file": "drone_release", "count": 4, "fps": 8.0, "loop": false},
+		{"name": "leave", "file": "drone_leave", "count": 4, "fps": 10.0, "loop": true},
+	], SpriteAssets.DRONE_FRAME)
+	_sprite.animation_finished.connect(_on_animation_finished)
+	add_child(_sprite)
+
+	var light := PointLight2D.new()
+	light.texture = load("res://assets/sprites/lights/radial.png")
+	light.color = Color(0.4, 1.0, 0.6)
+	light.energy = 0.5
+	light.texture_scale = 1.0
+	add_child(light)
 
 
 func activate(player_x: float, player_y: float, transport_mode: String, dest_x: float, dest_y: float, arrival_callback: Callable = Callable()) -> void:
@@ -30,9 +55,10 @@ func activate(player_x: float, player_y: float, transport_mode: String, dest_x: 
 	destination = Vector2(dest_x, dest_y - 40.0)
 	on_arrival = arrival_callback
 	is_active = true
-	is_moving = false
-	is_arriving = true
 	carried_player = null
+	_hook_progress = 0.0
+	phase = Phase.ARRIVING
+	_sprite.play("arrive")
 
 	position = Vector2(player_x + 60.0, player_y - 200.0)
 	modulate.a = 1.0
@@ -40,25 +66,26 @@ func activate(player_x: float, player_y: float, transport_mode: String, dest_x: 
 
 	var tween := create_tween()
 	tween.tween_property(self, "position", Vector2(player_x + 30.0, player_y - 60.0), 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tween.finished.connect(func(): is_arriving = false)
+	tween.finished.connect(func():
+		if phase == Phase.ARRIVING:
+			phase = Phase.HOVERING
+			_sprite.play("hover")
+	)
 
 
 func start_transport(player: CharacterBody2D) -> void:
-	if is_moving:
+	if phase != Phase.HOVERING:
 		return
 	carried_player = player
-	is_moving = true
 	player.is_carried = true
 	player.velocity = Vector2.ZERO
-
-	var target := Vector2(destination.x, destination.y - MIN_CLEARANCE)
-	var tween := create_tween()
-	tween.tween_property(self, "position", target, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.finished.connect(_arrived_at_target)
+	phase = Phase.HOOKING
+	_hook_progress = 0.0
+	_sprite.play("hook")
 
 
 func is_ready_to_board() -> bool:
-	return is_active and not is_moving and not is_arriving and carried_player == null
+	return is_active and phase == Phase.HOVERING and carried_player == null
 
 
 func is_carrying() -> bool:
@@ -67,7 +94,7 @@ func is_carrying() -> bool:
 
 func deactivate() -> void:
 	is_active = false
-	is_moving = false
+	phase = Phase.INACTIVE
 	visible = false
 	carried_player = null
 	queue_redraw()
@@ -76,13 +103,37 @@ func deactivate() -> void:
 func _process(delta: float) -> void:
 	if not is_active:
 		return
-	_update_animation(delta)
+	if phase == Phase.HOOKING:
+		_hook_progress = minf(1.0, _hook_progress + delta * 2.5)
 	_update_carried_player()
 	queue_redraw()
 
 
+func _on_animation_finished() -> void:
+	match _sprite.animation:
+		"hook":
+			_begin_flight()
+		"release":
+			_begin_leave()
+
+
+func _begin_flight() -> void:
+	if phase != Phase.HOOKING:
+		return
+	phase = Phase.CARRYING
+	_hook_progress = 1.0
+	_sprite.play("carry")
+	var target := Vector2(destination.x, destination.y - MIN_CLEARANCE)
+	var tween := create_tween()
+	tween.tween_property(self, "position", target, 3.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.finished.connect(_arrived_at_target)
+
+
 func _arrived_at_target() -> void:
-	is_moving = false
+	if phase != Phase.CARRYING:
+		return
+	phase = Phase.RELEASING
+	_sprite.play("release")
 	if carried_player != null:
 		carried_player.is_carried = false
 		carried_player.global_position = destination
@@ -91,79 +142,52 @@ func _arrived_at_target() -> void:
 	if on_arrival.is_valid():
 		on_arrival.call()
 
-	get_tree().create_timer(0.5).timeout.connect(func():
+
+func _begin_leave() -> void:
+	if phase != Phase.RELEASING:
+		return
+	phase = Phase.LEAVING
+	get_tree().create_timer(0.3).timeout.connect(func():
+		if phase != Phase.LEAVING:
+			return
+		_sprite.play("leave")
 		var tween := create_tween()
 		tween.set_parallel(true)
-		tween.tween_property(self, "position:y", position.y - 200.0, 1.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		tween.tween_property(self, "modulate:a", 0.0, 1.0)
+		tween.tween_property(self, "position:y", position.y - 220.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tween.tween_property(self, "position:x", position.x + 90.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tween.tween_property(self, "modulate:a", 0.0, 1.1)
 		tween.chain().tween_callback(deactivate)
 	)
-
-
-func _update_animation(delta: float) -> void:
-	_blink_timer += delta * 1000.0
-	if _blink_timer > 2000.0:
-		_eye_blink = not _eye_blink
-		if _eye_blink:
-			get_tree().create_timer(0.15).timeout.connect(func(): _eye_blink = false)
-		_blink_timer = 0.0
-	_fire_timer += delta
-	if _fire_timer >= 0.016:
-		_fire_frame = (_fire_frame + 1) % 4
-		_fire_timer = 0.0
 
 
 func _update_carried_player() -> void:
 	if carried_player == null:
 		return
-	if mode == "hook":
-		carried_player.global_position = global_position + Vector2(0, 50)
+	var target_offset := HOOK_CARRY_OFFSET if mode == "hook" else PLATFORM_CARRY_OFFSET
+	if phase == Phase.HOOKING:
+		# El jugador se eleva progresivamente mientras la garra se despliega.
+		var start := carried_player.global_position - global_position
+		carried_player.global_position = global_position + start.lerp(target_offset, _hook_progress)
 	else:
-		carried_player.global_position = global_position + Vector2(0, -20)
+		carried_player.global_position = global_position + target_offset
 	carried_player.velocity = Vector2.ZERO
 
 
 func _draw() -> void:
-	# Cuerpo.
-	draw_rect(Rect2(-WIDTH / 2.0, -HEIGHT / 2.0, WIDTH, HEIGHT), Color(0.227, 0.227, 0.353), true)
-	draw_rect(Rect2(-WIDTH / 2.0, -HEIGHT / 2.0, WIDTH, 3), Color(0.353, 0.353, 0.478), true)
-	draw_rect(Rect2(-WIDTH / 2.0, -HEIGHT / 2.0, 4, HEIGHT), Color(0.165, 0.165, 0.29), true)
-	draw_rect(Rect2(WIDTH / 2.0 - 4, -HEIGHT / 2.0, 4, HEIGHT), Color(0.165, 0.165, 0.29), true)
+	if not is_active:
+		return
 
-	# Cara.
-	draw_rect(Rect2(-12, -HEIGHT / 2.0 + 4, 24, HEIGHT - 8), Color.BLACK, true)
-	var eye_color := Color(0.0, 1.0, 0.4)
-	if not _eye_blink:
-		draw_rect(Rect2(-8, -3, 5, 5), eye_color, true)
-		draw_rect(Rect2(3, -3, 5, 5), eye_color, true)
-	else:
-		draw_rect(Rect2(-8, -1, 5, 2), Color(eye_color, 0.5), true)
-		draw_rect(Rect2(3, -1, 5, 2), Color(eye_color, 0.5), true)
+	# Sensor de aproximacion mientras espera al jugador.
+	if phase == Phase.HOVERING:
+		var pulse := (sin(Time.get_ticks_msec() * 0.005) + 1.0) * 0.2
+		var sensor_color := Color(0.0, 1.0, 0.4, 0.2)
+		draw_line(Vector2(-10, 4), Vector2(-16, MIN_CLEARANCE), sensor_color, 1.0)
+		draw_line(Vector2(10, 4), Vector2(16, MIN_CLEARANCE), sensor_color, 1.0)
+		draw_line(Vector2(-18, MIN_CLEARANCE), Vector2(18, MIN_CLEARANCE), Color(0.0, 1.0, 0.4, 0.12), 1.0)
+		draw_circle(Vector2(0, MIN_CLEARANCE), 3, Color(0.0, 1.0, 0.4, 0.15 + pulse))
 
-	# Turbinas.
-	draw_rect(Rect2(-WIDTH / 2.0 - 4, 2, 8, 8), Color(0.267, 0.267, 0.4), true)
-	draw_rect(Rect2(WIDTH / 2.0 - 4, 2, 8, 8), Color(0.267, 0.267, 0.4), true)
-
-	# Fuego de turbinas.
-	var fire_colors := [Color(1.0, 0.4, 0.0), Color(1.0, 0.533, 0.0), Color(1.0, 0.667, 0.0), Color(1.0, 0.8, 0.0)]
-	var fire_height := 4.0 + (_fire_frame % 2) * 3.0
-	draw_rect(Rect2(-WIDTH / 2.0 - 2, HEIGHT / 2.0, 4, fire_height), Color(fire_colors[_fire_frame], 0.8), true)
-	draw_rect(Rect2(WIDTH / 2.0 - 2, HEIGHT / 2.0, 4, fire_height), Color(fire_colors[_fire_frame], 0.8), true)
-	draw_rect(Rect2(-WIDTH / 2.0 - 1, HEIGHT / 2.0 + fire_height, 2, 3), Color(1.0, 0.267, 0.0, 0.5), true)
-	draw_rect(Rect2(WIDTH / 2.0 - 1, HEIGHT / 2.0 + fire_height, 2, 3), Color(1.0, 0.267, 0.0, 0.5), true)
-	if is_moving:
-		draw_rect(Rect2(-6, HEIGHT / 2.0, 12, 2 + _fire_frame), Color(0.0, 1.0, 0.4, 0.2), true)
-
-	# Sensor de aproximacion.
-	var sensor_color := Color(0.0, 1.0, 0.4, 0.2)
-	draw_line(Vector2(-10, HEIGHT / 2.0), Vector2(-16, MIN_CLEARANCE), sensor_color, 1.0)
-	draw_line(Vector2(10, HEIGHT / 2.0), Vector2(16, MIN_CLEARANCE), sensor_color, 1.0)
-	draw_line(Vector2(-18, MIN_CLEARANCE), Vector2(18, MIN_CLEARANCE), Color(0.0, 1.0, 0.4, 0.12), 1.0)
-	var pulse := (sin(Time.get_ticks_msec() * 0.005) + 1.0) * 0.2
-	draw_circle(Vector2(0, MIN_CLEARANCE), 3, Color(0.0, 1.0, 0.4, 0.15 + pulse))
-
-	# Gancho (coordenadas globales convertidas a locales).
-	if carried_player != null and mode == "hook":
-		var hook_end := to_local(carried_player.global_position) + Vector2(0, -16)
-		draw_line(Vector2(0, HEIGHT / 2.0), hook_end, Color(0.533, 0.533, 0.6, 0.8), 2.0)
-		draw_circle(hook_end, 3, Color(0.667, 0.667, 0.8))
+	# Cable extendido hasta el jugador en modo gancho.
+	if carried_player != null and mode == "hook" and phase in [Phase.HOOKING, Phase.CARRYING]:
+		var hook_end := to_local(carried_player.global_position) + Vector2(0, -14)
+		draw_line(HOOK_ANCHOR, hook_end, Color(0.55, 0.57, 0.7, 0.85), 2.0)
+		draw_circle(hook_end, 3, Color(0.75, 0.78, 0.9))
