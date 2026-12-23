@@ -57,4 +57,12 @@ static func get_data() -> Dictionary:
 				"data": {"challenge": "trajectory_02"},
 			},
 		],
+		"decorations": [
+			{"type": "grass_tuft", "x": 150, "y": 752, "layer": "game"},
+			{"type": "mushroom", "x": 340, "y": 604, "layer": "game", "bob": 0.4},
+			{"type": "crystal", "x": 850, "y": 434, "layer": "game", "bob": 0.8},
+			{"type": "lantern", "x": 1120, "y": 534, "layer": "back"},
+			{"type": "dead_tree", "x": 1900, "y": 364, "layer": "back", "scale": 1.1},
+			{"type": "star_plant", "x": 2160, "y": 464, "layer": "game", "bob": 0.6},
+		],
 	}

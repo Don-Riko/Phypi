@@ -8,8 +8,10 @@ var is_player_near: bool = false
 var interaction_radius: float = 48.0
 
 var _prompt: Label
+var _sprite: Sprite2D = null
 var _pulse_timer: float = 0.0
 var _pulse_alpha: float = 0.6
+var _anim_time: float = 0.0
 
 
 func setup(config: Dictionary) -> void:
@@ -37,7 +39,31 @@ func setup(config: Dictionary) -> void:
 	_prompt.add_theme_color_override("font_color", Color(0.0, 1.0, 0.533))
 	_prompt.visible = false
 	add_child(_prompt)
+
+	var texture_name := ""
+	if type == "terminal":
+		texture_name = "terminal"
+	elif type == "item":
+		if data.get("isMagicHat", false):
+			texture_name = "magic_hat"
+		elif data.has("restoreEnergy"):
+			texture_name = "energy_orb"
+	if not texture_name.is_empty():
+		_sprite = Sprite2D.new()
+		_sprite.texture = SpriteAssets.load_texture(
+			"res://assets/sprites/objects/%s.png" % texture_name,
+			"res://assets/normals/objects/%s_n.png" % texture_name
+		)
+		add_child(_sprite)
 	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _sprite == null:
+		return
+	_anim_time += delta
+	if type == "item":
+		_sprite.position.y = sin(_anim_time * 3.0 + position.x) * 2.0
 
 
 func update_player_position(player_position: Vector2) -> void:
@@ -50,6 +76,8 @@ func update_player_position(player_position: Vector2) -> void:
 	else:
 		_pulse_timer = 0.0
 		_pulse_alpha = 0.6
+	if _sprite != null:
+		_sprite.modulate.a = clampf(_pulse_alpha + 0.3, 0.0, 1.0)
 	queue_redraw()
 
 
@@ -58,6 +86,8 @@ func interact() -> Dictionary:
 
 
 func _draw() -> void:
+	if _sprite != null:
+		return
 	var alpha := _pulse_alpha
 	match type:
 		"terminal":

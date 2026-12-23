@@ -1,5 +1,5 @@
 extends RefCounted
-## Construye plataformas estaticas a partir de datos del nivel.
+## Construye plataformas estaticas con variantes de borde y normal maps.
 
 const MovingPlatform = preload("res://scripts/entities/moving_platform.gd")
 
@@ -12,14 +12,26 @@ static func create_static_platforms(parent: Node2D, configs: Array) -> Array:
 	for config in configs:
 		if config.get("type", "static") == "moving":
 			continue
-		for i in range(int(config.get("width", 1))):
+		var width := int(config.get("width", 1))
+		for i in range(width):
 			var body := StaticBody2D.new()
 			body.position = Vector2(float(config.x) + i * 32.0, float(config.y))
 			body.collision_layer = 1
 			body.collision_mask = 0
 
+			var variant := "platform"
+			if width > 1:
+				if i == 0:
+					variant = "platform_left"
+				elif i == width - 1:
+					variant = "platform_right"
+				else:
+					variant = "platform_mid"
 			var sprite := Sprite2D.new()
-			sprite.texture = load("res://assets/sprites/world/platform.png")
+			sprite.texture = SpriteAssets.load_texture(
+				"res://assets/sprites/world/%s.png" % variant,
+				"res://assets/normals/world/%s_n.png" % variant
+			)
 			sprite.centered = true
 			body.add_child(sprite)
 

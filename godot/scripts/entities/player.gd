@@ -1,6 +1,6 @@
 extends CharacterBody2D
-## Phy-P1: robot cubico con fisica, estados emocionales y energia.
-## Puerto de src/entities/Player.ts.
+## Phy-P1: robot caricaturesco con fisica, emociones y animaciones por frames.
+## Los sprites y sus normal maps se cargan desde assets/sprites y assets/normals.
 
 const SPEED := 200.0
 const JUMP_FORCE := 420.0
@@ -13,6 +13,15 @@ const FALL_DAMAGE_MULTIPLIER := 0.012
 
 enum EmotionalState { NORMAL, ALERT, DANGER, CONFUSED, SUCCESS, PROCESSING }
 enum MovementState { IDLE, WALKING, JUMPING, FALLING }
+
+const EMOTION_ANIMS := {
+	EmotionalState.NORMAL: "normal",
+	EmotionalState.ALERT: "alert",
+	EmotionalState.DANGER: "danger",
+	EmotionalState.CONFUSED: "confused",
+	EmotionalState.SUCCESS: "success",
+	EmotionalState.PROCESSING: "processing",
+}
 
 const EMOTION_COLORS := {
 	EmotionalState.NORMAL: Color.WHITE,
@@ -32,14 +41,6 @@ const EMOTION_SYMBOLS := {
 	EmotionalState.PROCESSING: "...",
 }
 
-const EMOTION_TEXTURES := {
-	EmotionalState.ALERT: "phyp1_alert",
-	EmotionalState.DANGER: "phyp1_danger",
-	EmotionalState.CONFUSED: "phyp1_confused",
-	EmotionalState.SUCCESS: "phyp1_success",
-	EmotionalState.PROCESSING: "phyp1_processing",
-}
-
 var emotional_state: int = EmotionalState.NORMAL
 var movement_state: int = MovementState.IDLE
 var energy: float = MAX_ENERGY
@@ -49,11 +50,14 @@ var is_dead: bool = false
 var is_carried: bool = false
 
 var _sprite: AnimatedSprite2D
-var _emotion_sprite: Sprite2D
+var _emotion_sprite: AnimatedSprite2D
 var _symbol_label: Label
 var _emotion_generation: int = 0
 var _was_in_air: bool = false
 var _peak_fall_speed: float = 0.0
+var _landing_timer: float = 0.0
+var _reaction_timer: float = 0.0
+var _reaction_name: String = ""
 
 
 func _ready() -> void:
@@ -68,12 +72,13 @@ func _ready() -> void:
 	add_child(collision)
 
 	_sprite = AnimatedSprite2D.new()
-	_sprite.sprite_frames = _build_sprite_frames()
+	_sprite.sprite_frames = _build_body_frames()
 	_sprite.animation = "idle"
 	add_child(_sprite)
 	_sprite.play("idle")
 
-	_emotion_sprite = Sprite2D.new()
+	_emotion_sprite = AnimatedSprite2D.new()
+	_emotion_sprite.sprite_frames = _build_emotion_frames()
 	_emotion_sprite.visible = false
 	add_child(_emotion_sprite)
 
@@ -83,6 +88,14 @@ func _ready() -> void:
 	_symbol_label.position = Vector2(-20, -46)
 	_symbol_label.add_theme_font_size_override("font_size", 12)
 	add_child(_symbol_label)
+
+	# Luz suave para realzar los normal maps del robot.
+	var light := PointLight2D.new()
+	light.texture = load("res://assets/sprites/lights/radial.png")
+	light.color = Color(0.55, 0.85, 1.0)
+	light.energy = 0.55
+	light.texture_scale = 1.2
+	add_child(light)
 
 	set_emotion(EmotionalState.NORMAL)
 
@@ -94,9 +107,14 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y += float(ProjectSettings.get_setting("physics/2d/default_gravity")) * delta
-
 	velocity.x = move_toward(velocity.x, 0.0, DRAG * delta)
 	move_and_slide()
+
+	_landing_timer = maxf(0.0, _landing_timer - delta)
+	if _reaction_timer > 0.0:
+		_reaction_timer = maxf(0.0, _reaction_timer - delta)
+		if _reaction_timer == 0.0:
+			_sync_visual_state()
 
 	_update_movement_state()
 	_check_fall_damage()
@@ -119,6 +137,10 @@ func move_right() -> void:
 func jump() -> bool:
 	if is_on_floor() and not is_carried:
 		velocity.y = -JUMP_FORCE
+		_landing_timer = 0.0
+		_reaction_timer = 0.0
+		_sync_visual_state()
+		_sprite.play("jump")
 		return true
 	return false
 
@@ -130,20 +152,7 @@ func is_grounded() -> bool:
 func set_emotion(state: int, duration_ms: int = 0) -> void:
 	emotional_state = state
 	_emotion_generation += 1
-
-	if state == EmotionalState.NORMAL:
-		_sprite.visible = true
-		_emotion_sprite.visible = false
-		_update_animation(true)
-	else:
-		_sprite.visible = false
-		_emotion_sprite.visible = true
-		var texture_key: String = EMOTION_TEXTURES.get(state, "phyp1_normal")
-		_emotion_sprite.texture = load("res://assets/sprites/player/%s.png" % texture_key)
-
-	_symbol_label.text = EMOTION_SYMBOLS.get(state, "")
-	_symbol_label.add_theme_color_override("font_color", get_emotion_color())
-	queue_redraw()
+	_sync_visual_state()
 
 	if duration_ms > 0:
 		var generation := _emotion_generation
@@ -151,6 +160,12 @@ func set_emotion(state: int, duration_ms: int = 0) -> void:
 			if generation == _emotion_generation:
 				set_emotion(EmotionalState.NORMAL)
 		)
+
+
+func play_reaction(animation_name: String, duration_ms: int = 400) -> void:
+	_reaction_name = animation_name
+	_reaction_timer = duration_ms / 1000.0
+	_sync_visual_state()
 
 
 func consume_energy(amount: float) -> bool:
@@ -164,6 +179,7 @@ func consume_energy(amount: float) -> bool:
 func restore_energy(amount: float) -> void:
 	energy = minf(MAX_ENERGY, energy + amount)
 	set_emotion(EmotionalState.SUCCESS, 1000)
+	play_reaction("success", 450)
 
 
 func take_damage(amount: int) -> bool:
@@ -171,11 +187,13 @@ func take_damage(amount: int) -> bool:
 		return true
 	hp = maxi(0, hp - amount)
 	set_emotion(EmotionalState.DANGER, 1000)
+	play_reaction("hit", 350)
 	_shake_camera(0.005 * amount)
 	modulate = Color(1.0, 0.2, 0.2)
 	get_tree().create_timer(0.2).timeout.connect(func(): modulate = Color.WHITE)
 	if hp <= 0:
 		is_dead = true
+		play_reaction("death", 4000)
 		return true
 	return false
 
@@ -198,6 +216,27 @@ func get_emotion_color() -> Color:
 	return EMOTION_COLORS.get(emotional_state, Color.WHITE)
 
 
+func _sync_visual_state() -> void:
+	if _reaction_timer > 0.0 and not _reaction_name.is_empty():
+		_sprite.visible = false
+		_emotion_sprite.visible = true
+		_emotion_sprite.play(_reaction_name)
+		return
+
+	if emotional_state == EmotionalState.NORMAL:
+		_sprite.visible = true
+		_emotion_sprite.visible = false
+		_update_animation(true)
+	else:
+		_sprite.visible = false
+		_emotion_sprite.visible = true
+		_emotion_sprite.play(EMOTION_ANIMS.get(emotional_state, "normal"))
+
+	_symbol_label.text = EMOTION_SYMBOLS.get(emotional_state, "")
+	_symbol_label.add_theme_color_override("font_color", get_emotion_color())
+	queue_redraw()
+
+
 func _update_movement_state() -> void:
 	var previous := movement_state
 	if not is_on_floor():
@@ -206,19 +245,33 @@ func _update_movement_state() -> void:
 		movement_state = MovementState.WALKING
 	else:
 		movement_state = MovementState.IDLE
+
+	if previous in [MovementState.JUMPING, MovementState.FALLING] and is_on_floor():
+		_landing_timer = 0.18
+		_sync_visual_state()
 	if previous != movement_state:
 		_update_animation(true)
 
 
 func _update_animation(force: bool = false) -> void:
-	if emotional_state != EmotionalState.NORMAL:
+	if emotional_state != EmotionalState.NORMAL or _reaction_timer > 0.0:
 		return
+
 	var animation := "idle"
-	match movement_state:
-		MovementState.WALKING:
-			animation = "walk"
-		MovementState.JUMPING, MovementState.FALLING:
-			animation = "jump"
+	if _landing_timer > 0.0:
+		animation = "land"
+	elif not is_on_floor():
+		if velocity.y < 0.0:
+			if _sprite.animation != "jump":
+				_sprite.play("jump")
+			elif not _sprite.is_playing():
+				_sprite.frame = 2 if velocity.y < -80.0 else 3
+			return
+		else:
+			animation = "fall"
+	elif movement_state == MovementState.WALKING:
+		animation = "walk"
+
 	if force or _sprite.animation != animation:
 		_sprite.play(animation)
 
@@ -249,30 +302,43 @@ func _shake_camera(amount: float) -> void:
 		camera.shake(amount)
 
 
-func _build_sprite_frames() -> SpriteFrames:
+func _build_body_frames() -> SpriteFrames:
 	var frames := SpriteFrames.new()
 	if frames.has_animation("default"):
 		frames.remove_animation("default")
-
-	_add_sheet_animation(frames, "idle", "phyp1_idle", 4, 4.0, true)
-	_add_sheet_animation(frames, "walk", "phyp1_walk", 4, 8.0, true)
-	frames.add_animation("jump")
-	frames.set_animation_speed("jump", 1.0)
-	frames.set_animation_loop("jump", false)
-	frames.add_frame("jump", load("res://assets/sprites/player/phyp1_jump.png"))
+	_add_sheet(frames, "idle", "phyp1_idle", 8, 8.0, true)
+	_add_sheet(frames, "walk", "phyp1_walk", 8, 12.0, true)
+	_add_sheet(frames, "jump", "phyp1_jump", 4, 14.0, false)
+	_add_sheet(frames, "fall", "phyp1_fall", 2, 8.0, true)
+	_add_sheet(frames, "land", "phyp1_land", 3, 18.0, false)
 	return frames
 
 
-func _add_sheet_animation(frames: SpriteFrames, animation: String, file: String, count: int, fps: float, loop: bool) -> void:
+func _build_emotion_frames() -> SpriteFrames:
+	var frames := SpriteFrames.new()
+	if frames.has_animation("default"):
+		frames.remove_animation("default")
+	_add_sheet(frames, "normal", "phyp1_normal", 4, 6.0, true)
+	_add_sheet(frames, "alert", "phyp1_alert", 4, 8.0, true)
+	_add_sheet(frames, "danger", "phyp1_danger", 4, 10.0, true)
+	_add_sheet(frames, "confused", "phyp1_confused", 4, 7.0, true)
+	_add_sheet(frames, "success", "phyp1_success", 4, 8.0, true)
+	_add_sheet(frames, "processing", "phyp1_processing", 4, 8.0, true)
+	_add_sheet(frames, "hit", "phyp1_hit", 4, 16.0, false)
+	_add_sheet(frames, "death", "phyp1_death", 6, 10.0, false)
+	return frames
+
+
+func _add_sheet(frames: SpriteFrames, animation: String, file: String, count: int, fps: float, loop: bool) -> void:
 	frames.add_animation(animation)
 	frames.set_animation_speed(animation, fps)
 	frames.set_animation_loop(animation, loop)
 	var sheet: Texture2D = load("res://assets/sprites/player/%s.png" % file)
+	var normal_path := "res://assets/normals/player/%s_n.png" % file
+	var normal_sheet: Texture2D = load(normal_path) if ResourceLoader.exists(normal_path) else null
 	for i in range(count):
-		var atlas := AtlasTexture.new()
-		atlas.atlas = sheet
-		atlas.region = Rect2(i * 32, 0, 32, 32)
-		frames.add_frame(animation, atlas)
+		var region := Rect2(i * 32, 0, 32, 32)
+		frames.add_frame(animation, SpriteAssets.frame(sheet, normal_sheet, region))
 
 
 func _draw() -> void:

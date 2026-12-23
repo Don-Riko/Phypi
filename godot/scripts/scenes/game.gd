@@ -9,6 +9,10 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const GameCamera = preload("res://scripts/systems/game_camera.gd")
 const GridBackground = preload("res://scripts/scenes/grid_background.gd")
+const LayeredStage = preload("res://scripts/scenes/layered_stage.gd")
+const StageForeground = preload("res://scripts/scenes/stage_foreground.gd")
+const StageLighting = preload("res://scripts/scenes/stage_lighting.gd")
+const StageDressing = preload("res://scripts/systems/stage_dressing.gd")
 
 var player: CharacterBody2D
 var level: Dictionary
@@ -31,9 +35,18 @@ func _ready() -> void:
 	add_child(level_loader)
 	level = level_loader.load_level(data, self)
 
+	add_child(LayeredStage.new())
+	add_child(StageForeground.new())
+	var lighting = StageLighting.new()
+	add_child(lighting)
+	lighting.setup(data)
+	var dressing = StageDressing.new()
+	add_child(dressing)
+	dressing.build(data.get("decorations", []), self)
 	var grid = GridBackground.new()
 	grid.width = world_width
 	grid.height = world_height
+	grid.modulate.a = 0.35
 	add_child(grid)
 
 	terminal_ui = TerminalUI.new()

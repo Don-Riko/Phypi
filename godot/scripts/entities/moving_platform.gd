@@ -41,9 +41,7 @@ func _physics_process(delta: float) -> void:
 
 func _draw() -> void:
 	var width := width_tiles * 32
-	draw_rect(Rect2(-width / 2.0, -8, width, 16), Color(0.416, 0.416, 0.604), true)
-	draw_rect(Rect2(-width / 2.0, -8, width, 16), Color(0.541, 0.541, 0.729), false, 1.0)
-	var arrow_color := Color(0.667, 0.667, 0.8, 0.6)
+	var arrow_color := Color(0.667, 0.667, 0.8, 0.8)
 	if axis == "x":
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(-width / 2.0 + 4, 0), Vector2(-width / 2.0 + 10, -4), Vector2(-width / 2.0 + 10, 4),

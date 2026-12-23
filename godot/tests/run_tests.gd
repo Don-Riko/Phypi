@@ -4,13 +4,14 @@ extends SceneTree
 
 const TestMathEngine = preload("res://tests/test_math_engine.gd")
 const TestNotation = preload("res://tests/test_notation.gd")
+const TestAssets = preload("res://tests/test_assets.gd")
 
 
 func _initialize() -> void:
 	var total_failures := 0
 	var total_checks := 0
 
-	for test_script in [TestMathEngine, TestNotation]:
+	for test_script in [TestMathEngine, TestNotation, TestAssets]:
 		var suite = test_script.new()
 		total_failures += suite.run()
 		total_checks += suite.checks

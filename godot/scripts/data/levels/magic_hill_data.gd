@@ -121,4 +121,33 @@ static func get_data() -> Dictionary:
 			{"x": 2250, "y": 150, "id": "energy_orb_3", "type": "item", "interactionRadius": 32, "data": {"restoreEnergy": 25}},
 			{"x": 3200, "y": -220, "id": "magic_hat", "type": "item", "interactionRadius": 48, "data": {"isMagicHat": true}},
 		],
+		"decorations": [
+			# Zona inicial: vegetacion y ruinas que guian la mirada.
+			{"type": "dead_tree", "x": 120, "y": 1104, "layer": "back", "scale": 1.2},
+			{"type": "grass_tuft", "x": 48, "y": 1104, "layer": "game"},
+			{"type": "grass_tuft", "x": 244, "y": 1014, "layer": "game", "flip": true},
+			{"type": "mushroom", "x": 376, "y": 944, "layer": "game", "bob": 0.4, "phase": 1.0},
+			{"type": "crystal", "x": 548, "y": 874, "layer": "game", "bob": 1.0, "lightScale": 0.8},
+			{"type": "rune_stone", "x": 470, "y": 874, "layer": "back"},
+			# Abismo 1: senales de advertencia y profundidad.
+			{"type": "lantern", "x": 628, "y": 1034, "layer": "back", "lightScale": 1.0},
+			{"type": "dead_tree", "x": 1130, "y": 984, "layer": "back", "flip": true},
+			{"type": "grass_tuft", "x": 1230, "y": 874, "layer": "game"},
+			# Seccion 2: setas gigantes y cristales.
+			{"type": "mushroom", "x": 1380, "y": 794, "layer": "back", "scale": 1.3},
+			{"type": "crystal", "x": 1534, "y": 714, "layer": "game", "bob": 0.8, "phase": 2.0},
+			{"type": "arch", "x": 1700, "y": 634, "layer": "back", "scale": 1.1},
+			{"type": "rune_stone", "x": 1680, "y": 634, "layer": "game", "flip": true},
+			# Plataformas altas.
+			{"type": "star_plant", "x": 1950, "y": 264, "layer": "game", "bob": 0.6},
+			{"type": "lantern", "x": 2110, "y": 214, "layer": "back"},
+			{"type": "crystal", "x": 2270, "y": 164, "layer": "game", "bob": 1.2, "phase": 3.0},
+			{"type": "grass_tuft", "x": 2410, "y": 134, "layer": "game"},
+			# Cima: enmarque del sombrero magico.
+			{"type": "lantern", "x": 2770, "y": -206, "layer": "back", "lightScale": 1.2},
+			{"type": "star_plant", "x": 3135, "y": -206, "layer": "game", "bob": 0.8},
+			{"type": "star_plant", "x": 3260, "y": -206, "layer": "game", "bob": 0.8, "phase": 2.0},
+			{"type": "crystal", "x": 3340, "y": -206, "layer": "game", "bob": 1.0, "phase": 4.0},
+			{"type": "arch", "x": 3050, "y": -206, "layer": "back", "scale": 1.2},
+		],
 	}

@@ -5,6 +5,7 @@ var id: String = ""
 var activated: bool = false
 var glow_alpha: float = 0.3
 var glow_direction: float = 1.0
+var _sprite: Sprite2D
 
 
 func setup(config: Dictionary) -> void:
@@ -19,6 +20,12 @@ func setup(config: Dictionary) -> void:
 	shape.size = Vector2(32, 48)
 	collision.shape = shape
 	add_child(collision)
+	_sprite = Sprite2D.new()
+	_sprite.texture = SpriteAssets.load_texture(
+		"res://assets/sprites/objects/checkpoint.png",
+		"res://assets/normals/objects/checkpoint_n.png"
+	)
+	add_child(_sprite)
 	queue_redraw()
 
 
@@ -26,6 +33,10 @@ func activate() -> void:
 	if activated:
 		return
 	activated = true
+	_sprite.texture = SpriteAssets.load_texture(
+		"res://assets/sprites/objects/checkpoint_active.png",
+		"res://assets/normals/objects/checkpoint_active_n.png"
+	)
 	queue_redraw()
 
 
@@ -40,8 +51,4 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	if activated:
-		draw_circle(Vector2(0, -16), 12, Color(0.0, 1.0, 0.533, glow_alpha))
-		draw_rect(Rect2(-2, -4, 4, 20), Color(0.0, 1.0, 0.533), true)
-	else:
-		draw_circle(Vector2(0, -16), 10, Color(0.267, 0.267, 0.4, 0.6))
-		draw_rect(Rect2(-2, -4, 4, 20), Color(0.267, 0.267, 0.4), true)
+		draw_circle(Vector2(0, -4), 18, Color(0.0, 1.0, 0.533, glow_alpha * 0.35))

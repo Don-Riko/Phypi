@@ -11,7 +11,10 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const DialogueBox = preload("res://scripts/ui/dialogue_box.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const GameCamera = preload("res://scripts/systems/game_camera.gd")
-const Background = preload("res://scripts/scenes/magic_hill_background.gd")
+const LayeredStage = preload("res://scripts/scenes/layered_stage.gd")
+const StageForeground = preload("res://scripts/scenes/stage_foreground.gd")
+const StageLighting = preload("res://scripts/scenes/stage_lighting.gd")
+const StageDressing = preload("res://scripts/systems/stage_dressing.gd")
 const PlatformDepth = preload("res://scripts/scenes/platform_depth.gd")
 const SummitDecoration = preload("res://scripts/scenes/summit_decoration.gd")
 const PermanentTrajectory = preload("res://scripts/scenes/permanent_trajectory.gd")
@@ -43,8 +46,15 @@ func _ready() -> void:
 	var world_width: float = data.worldWidth
 	var world_height: float = data.worldHeight
 
-	# Decoracion de fondo.
-	add_child(Background.new())
+	# Decoracion por capas con parallax y profundidad.
+	add_child(LayeredStage.new())
+	add_child(StageForeground.new())
+	var lighting = StageLighting.new()
+	add_child(lighting)
+	lighting.setup(data)
+	var dressing = StageDressing.new()
+	add_child(dressing)
+	dressing.build(data.get("decorations", []), self)
 	var depth = PlatformDepth.new()
 	depth.platforms = data.platforms
 	add_child(depth)
