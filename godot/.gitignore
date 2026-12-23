@@ -2,3 +2,5 @@
 /export/
 *.tmp
 *.translation
+__pycache__/
+*.pyc
