@@ -4,7 +4,7 @@ Migración del juego a **Godot 4.2+** como aplicación de escritorio. La versió
 
 Validado con **Godot 4.8 stable** en Linux:
 
-- 82 pruebas del motor matemático y la notación.
+- 288 pruebas del motor matemático, la notación y los assets.
 - Las escenas `boot`, `preload`, `game` y `magic_hill` se ejecutan en modo headless sin errores.
 - Smoke test de terminal, diálogos, dron, HUD y cinemáticas.
 - El preset de exportación `Linux/X11` se valida; la generación del ejecutable requiere instalar las plantillas de exportación.
@@ -76,6 +76,45 @@ godot --headless --path godot --export-release "Windows Desktop" export/windows/
 ```
 
 En macOS el preset no está marcado como ejecutable por defecto. Configura firma e identificador de paquete antes de distribuir.
+
+## Assets por capas y animaciones
+
+La dirección de arte usa pixel art 32x32 para el robot y un escenario dividido en capas:
+
+- `sky`, `stars_far`, `clouds_far`: cielo, estrellas y nubes.
+- `mountains_far`, `mountains_near`, `hills_near`: tres planos de profundidad.
+- `ruins_silhouette`: ruinas y árboles del plano medio.
+- `foreground_mist`, `foreground_grass`: niebla y vegetación delante del jugador.
+
+Cada capa tiene un factor de parallax distinto. Los niveles también incluyen decoración `back`, `game` y `front` definida en `scripts/data/levels/*.gd`.
+
+El robot caricaturesco tiene cabeza grande, ojos expresivos, antena, brazos cortos y animaciones:
+
+- `idle` (8 frames), `walk` (8), `jump` (4), `fall` (2) y `land` (3).
+- Reacciones `hit` (4) y `death` (6).
+- Emociones `normal`, `alert`, `danger`, `confused`, `success` y `processing` (4 frames cada una).
+
+### Regenerar assets
+
+```bash
+python3 godot/tools/generate_assets.py
+```
+
+Los normal maps se generan con Sprite Fusion Sprite Normals. El plugin instalado en Godot genera imágenes, pero no expone la generación de normales, así que se usa el CLI como respaldo autorizado:
+
+```bash
+# Compilar el CLI una sola vez si no existe.
+git clone https://github.com/Hugo-Dz/spritefusion-sprite-normals.git /tmp/spritefusion-sprite-normals
+cd /tmp/spritefusion-sprite-normals && cargo build --release --locked
+
+# Generar normales y marcar su importación en Godot.
+cd /home/ricardoaguilar/Escritorio/Ricardo/JUEGOS/Jueguito/Phypi
+python3 godot/tools/generate_normals.py
+python3 godot/tools/configure_normal_imports.py
+godot --headless --path godot --editor --quit
+```
+
+Los sprites se guardan en `assets/sprites/` y las normales en `assets/normals/`. Las normales usan formato OpenGL y deben conservar `compress/normal_map=1` en sus `.import`.
 
 ## Controles
 

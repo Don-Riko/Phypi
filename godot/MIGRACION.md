@@ -40,10 +40,16 @@ Convertir Phy-P1 en una aplicación de escritorio sin reescribir la lógica educ
 - **Guardado**: no se importan partidas del navegador. Para migrar una partida habría que exportar el JSON de `localStorage` y copiarlo a la ruta de `user://`.
 - **Entrada**: la terminal usa `LineEdit` con filtrado de caracteres; se mantienen las mismas teclas de juego.
 
+## Dirección de arte por capas
+
+El escenario ya no depende solo de polígonos procedurales. `scripts/scenes/layered_stage.gd` compone siete capas de parallax y `stage_foreground.gd` añade niebla y vegetación frontal. `stage_dressing.gd` coloca props en tres profundidades (`back`, `game`, `front`) usando los datos de cada nivel.
+
+El robot se redibujó en 32x32 con proporciones caricaturescas. `player.gd` carga frames como `CanvasTexture` con su normal map, de modo que la iluminación 2D y los brillos respetan cada pose. Las reacciones y emociones se reproducen en un `AnimatedSprite2D` independiente del movimiento.
+
 ## Validación realizada
 
 ```bash
-# Pruebas del motor (82 comprobaciones)
+# Pruebas del motor y assets (288 comprobaciones)
 godot --headless --path godot -s tests/run_tests.gd
 
 # Escenas principales
