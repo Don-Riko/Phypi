@@ -7,6 +7,7 @@ const Obstacle = preload("res://scripts/entities/obstacle.gd")
 const Checkpoint = preload("res://scripts/entities/checkpoint.gd")
 const TriggerZone = preload("res://scripts/entities/trigger_zone.gd")
 const InteractiveObject = preload("res://scripts/entities/interactive_object.gd")
+const Enemy = preload("res://scripts/entities/enemy.gd")
 
 
 func load_level(data: Dictionary, parent: Node2D) -> Dictionary:
@@ -46,6 +47,13 @@ func load_level(data: Dictionary, parent: Node2D) -> Dictionary:
 		root.add_child(interactive)
 		interactives.append(interactive)
 
+	var enemies: Array = []
+	for config in data.get("enemies", []):
+		var enemy = Enemy.new()
+		enemy.setup(config)
+		root.add_child(enemy)
+		enemies.append(enemy)
+
 	return {
 		"id": data.get("id", "level"),
 		"root": root,
@@ -55,6 +63,7 @@ func load_level(data: Dictionary, parent: Node2D) -> Dictionary:
 		"checkpoints": checkpoints,
 		"triggers": triggers,
 		"interactives": interactives,
+		"enemies": enemies,
 	}
 
 

@@ -140,6 +140,9 @@ func _physics_process(delta: float) -> void:
 	for obstacle in level.obstacles:
 		if obstacle.overlaps_body(player):
 			_handle_obstacle_contact(obstacle.config.get("damage", 5), obstacle.config.get("type", "barrier"), delta)
+	for enemy in level.get("enemies", []):
+		if enemy.overlaps_body(player):
+			_handle_obstacle_contact(enemy.get_damage() * 5, "spike", delta)
 
 
 func _draw() -> void:

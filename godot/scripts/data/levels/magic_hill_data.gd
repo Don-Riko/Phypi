@@ -121,6 +121,16 @@ static func get_data() -> Dictionary:
 			{"x": 2250, "y": 150, "id": "energy_orb_3", "type": "item", "interactionRadius": 32, "data": {"restoreEnergy": 25}},
 			{"x": 3200, "y": -220, "id": "magic_hat", "type": "item", "interactionRadius": 48, "data": {"isMagicHat": true}},
 		],
+		"enemies": [
+			# Crawler en la plataforma de aterrizaje tras el abismo 1.
+			{"type": "crawler", "x": 1290, "y": 866, "patrolMin": 1216, "patrolMax": 1368, "speed": 45},
+			# Wisp que ronda el ascenso al desafio 2.
+			{"type": "wisp", "x": 1440, "y": 720, "patrolMin": 1380, "patrolMax": 1500, "bob": 14, "speed": 28},
+			# Crawler en el camino al desafio 3.
+			{"type": "crawler", "x": 2270, "y": 156, "patrolMin": 2236, "patrolMax": 2332, "speed": 40},
+			# Wisp que vigila la cima antes del sombrero.
+			{"type": "wisp", "x": 2950, "y": -270, "patrolMin": 2880, "patrolMax": 3040, "bob": 10, "speed": 34, "phase": 2.0},
+		],
 		"decorations": [
 			# Zona inicial: vegetacion y ruinas que guian la mirada.
 			{"type": "dead_tree", "x": 120, "y": 1104, "layer": "back", "scale": 1.2},

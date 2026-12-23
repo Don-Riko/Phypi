@@ -57,6 +57,10 @@ static func get_data() -> Dictionary:
 				"data": {"challenge": "trajectory_02"},
 			},
 		],
+		"enemies": [
+			{"type": "crawler", "x": 880, "y": 426, "patrolMin": 816, "patrolMax": 944},
+			{"type": "wisp", "x": 1600, "y": 440, "patrolMin": 1540, "patrolMax": 1680, "bob": 16},
+		],
 		"decorations": [
 			{"type": "grass_tuft", "x": 150, "y": 752, "layer": "game"},
 			{"type": "mushroom", "x": 340, "y": 604, "layer": "game", "bob": 0.4},
