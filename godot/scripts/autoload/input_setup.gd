@@ -6,6 +6,7 @@ const ACTIONS := {
 	"move_left": [KEY_LEFT, KEY_A],
 	"move_right": [KEY_RIGHT, KEY_D],
 	"move_up": [KEY_UP, KEY_W],
+	"move_down": [KEY_DOWN, KEY_S],
 	"jump": [KEY_UP, KEY_W, KEY_SPACE],
 	"interact": [KEY_E],
 	"pause": [KEY_ESCAPE],
