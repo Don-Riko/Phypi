@@ -45,6 +45,10 @@ godot --path godot res://scenes/magic_hill.tscn
 godot --path godot res://scenes/game.tscn
 ```
 
+## Motor matemático
+
+El motor es independiente del renderizado y se documenta aparte, con diagrama de flujo, contratos de entrada y salida y guía de integración: [`../docs/MOTOR_MATEMATICO.md`](../docs/MOTOR_MATEMATICO.md).
+
 ## Pruebas
 
 Motor matemático y notación (headless):

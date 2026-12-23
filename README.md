@@ -50,6 +50,8 @@ Phy-P1 incluye un motor matemático construido desde cero:
 +  -  *  /  ^  ()  =  x  y
 ```
 
+Diseño, uso, integración en otros juegos, diagrama de flujo y referencia de código: [`docs/MOTOR_MATEMATICO.md`](./docs/MOTOR_MATEMATICO.md).
+
 ---
 
 ## 🏆 Sistema de Evaluación
