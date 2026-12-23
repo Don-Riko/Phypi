@@ -88,7 +88,7 @@ Optimización, velocidad, tiempo y energía en un entorno industrial.
 | Componente | Tecnología |
 |------------|-----------|
 | Lenguaje | TypeScript (strict mode) |
-| Motor de juego | Phaser 3 |
+| Motor de juego | Phaser 3 (web) / Godot 4 (escritorio) |
 | Bundler | Vite |
 | Testing | Vitest |
 | Despliegue | GitHub Pages (temporal) / AWS Free Tier (próximamente) |
@@ -152,6 +152,22 @@ npm run build
 ```bash
 npm test
 ```
+
+---
+
+## 🖥 Versión de escritorio (Godot)
+
+El proyecto incluye una migración completa a **Godot 4** en la carpeta [`godot/`](./godot). La versión web sigue disponible y ambas comparten los sprites y la lógica educativa.
+
+```bash
+# Ejecutar la versión de escritorio
+godot --path godot
+
+# Pruebas del motor matemático (82 comprobaciones)
+godot --headless --path godot -s tests/run_tests.gd
+```
+
+Hay presets de exportación para Linux, Windows y macOS. Consulta [`godot/README.md`](./godot/README.md) para ejecutar, exportar y probar, y [`godot/MIGRACION.md`](./godot/MIGRACION.md) para la equivalencia entre Phaser 3 y Godot 4.
 
 ---
 
