@@ -1,256 +1,242 @@
-"""Genera el robot caricaturesco y sus animaciones en pixel art 32x32."""
+"""Genera a Phy-P1 en pixel art 32x32.
+
+Diseno original conservado: un rectangulo alto que es el cuerpo, una pantalla
+negra como rostro con dos barras de color como ojos, y solo piernas.
+"""
 from PIL import ImageDraw
 
-from asset_lib import PALETTE, SPRITES, new_image, rect, poly, outline_rect, outline_poly, save_sheet
+from asset_lib import PALETTE, SPRITES, new_image, outline_rect, save_sheet
 
-EMOTION_COLORS = {
-    "normal": PALETTE["cyan"],
-    "alert": PALETTE["yellow"],
-    "danger": PALETTE["red"],
-    "confused": PALETTE["orange"],
-    "success": PALETTE["green"],
-    "processing": PALETTE["blue"],
-    "hit": PALETTE["red"],
-    "death": PALETTE["red"],
-    "jump": PALETTE["cyan"],
-    "land": PALETTE["cyan"],
+WHITE = (236, 244, 255, 255)
+EYE_COLORS = {
+    "normal": WHITE,
+    "jump": WHITE,
+    "alert": (255, 232, 92, 255),
+    "danger": (255, 82, 92, 255),
+    "confused": (255, 166, 64, 255),
+    "success": (70, 255, 140, 255),
+    "processing": (74, 146, 255, 255),
+    "hit": (255, 82, 92, 255),
+    "death": (120, 124, 150, 255),
 }
+ACCENT = (0, 238, 180, 255)
+BODY = (88, 96, 158, 255)
+BODY_LIGHT = (128, 140, 206, 255)
+BODY_DARK = (54, 58, 104, 255)
+SCREEN = (8, 12, 26, 255)
+SCREEN_GLOW = (18, 26, 48, 255)
+LEG = (50, 54, 96, 255)
+FOOT = (170, 182, 226, 255)
+SCAN = (170, 225, 255, 255)
 
 
-def _face(draw, hx, hy, emotion, frame):
-    eye_y = hy + 8
-    left = (9 + hx, eye_y)
-    right = (18 + hx, eye_y)
-    white = PALETTE["white"]
-    pupil = PALETTE["pupil"]
-
-    def eye(x, y, w=5, h=6, px=0, py=0):
-        outline_rect(draw, x, y, x + w, y + h, white)
-        draw.rectangle((x + 2 + px, y + 2 + py, x + 3 + px, y + 4 + py), fill=pupil)
-        draw.point((x + 2 + px, y + 2 + py), fill=PALETTE["white"])
-
-    def closed(x, y, happy=False):
-        if happy:
-            draw.arc((x, y + 1, x + 5, y + 7), 200, 340, fill=white)
-            draw.line((x + 1, y + 5, x + 4, y + 5), fill=white)
+def pose(mode, emotion, frame):
+    p = dict(ox=0, top=3, bottom=24, wd=0, feet=30, ldx=0, rdx=0, llift=0, rlift=0,
+             eye_dx=0, eye_dy=0, lying=False, blink=False)
+    if mode == "idle":
+        bob = (0, 0, 1, 1, 1, 0, 0, 0)[frame % 8]
+        p["top"] += bob
+        p["bottom"] += bob
+        p["blink"] = frame in (5, 6)
+        p["eye_dx"] = 1 if frame in (2, 3) else 0
+    elif mode == "walk":
+        bob = (0, -1, -1, 0, 0, -1, -1, 0)[frame % 8]
+        p["top"] += bob
+        p["bottom"] += bob
+        step = (-2, -1, 0, 1, 2, 1, 0, -1)[frame % 8]
+        p["ldx"] = step
+        p["rdx"] = -step
+        p["llift"] = 1 if frame in (1, 2) else 0
+        p["rlift"] = 1 if frame in (5, 6) else 0
+        p["eye_dx"] = 1
+    elif mode == "jump":
+        if frame == 0:
+            p.update(top=6, bottom=25, wd=1)
+        elif frame == 1:
+            p.update(top=1, bottom=21, wd=-1, eye_dy=-1)
+        elif frame == 2:
+            p.update(top=2, bottom=22, feet=27, ldx=1, rdx=-1, eye_dy=-1)
         else:
-            draw.line((x, y + 3, x + 5, y + 3), fill=white)
-
-    if emotion == "normal":
-        if frame in (5, 6):
-            closed(left[0], left[1])
-            closed(right[0], right[1])
+            p.update(top=3, bottom=23, feet=28, ldx=-1, rdx=1)
+    elif mode == "fall":
+        spread = 2 if frame == 0 else 1
+        p.update(top=3, bottom=23, feet=29, ldx=-spread, rdx=spread, eye_dy=1)
+    elif mode == "land":
+        i = frame % 3
+        p.update(top=(7, 5, 4)[i], bottom=(26, 25, 24)[i], wd=(2, 1, 0)[i],
+                 ldx=(-1, -1, 0)[i], rdx=(1, 1, 0)[i])
+    elif mode == "hit":
+        p.update(ox=(-2, 2, -1, 1)[frame % 4], top=4, bottom=25,
+                 eye_dx=(1, -1, 1, -1)[frame % 4])
+    elif mode == "death":
+        if frame < 3:
+            p.update(top=(5, 8, 11)[frame], bottom=(25, 26, 27)[frame],
+                     wd=(0, 1, 1)[frame], ldx=-1, rdx=1)
         else:
-            eye(left[0], left[1], px=1 if frame in (1, 2) else 0)
-            eye(right[0], right[1], px=1 if frame in (1, 2) else 0)
+            p["lying"] = True
+    else:  # hoja de emocion
+        bob = (0, 0, 1, 1)[frame % 4]
+        p["top"] += bob
+        p["bottom"] += bob
+        if emotion == "alert":
+            lift = -1 if frame % 2 == 0 else 0
+            p["top"] += lift
+            p["bottom"] += lift
+        elif emotion == "danger":
+            p["ox"] = (-1, 1, -1, 1)[frame % 4]
+        elif emotion == "confused":
+            p["ox"] = (-1, 0, 1, 0)[frame % 4]
+            p["eye_dx"] = (-1, 0, 1, 0)[frame % 4]
+        elif emotion == "success" and frame in (1, 2):
+            p["top"] -= 2
+            p["bottom"] -= 2
+            p["feet"] = 29
+        elif emotion == "normal":
+            p["blink"] = frame == 2
+    return p
+
+
+def draw_legs(draw, p):
+    for base, dx, lift in ((11, p["ldx"], p["llift"]), (18, p["rdx"], p["rlift"])):
+        lx = base + dx + p["ox"]
+        top = p["bottom"] + 1
+        foot_y = p["feet"] - lift
+        if foot_y - 2 >= top:
+            draw.rectangle((lx, top, lx + 2, foot_y - 2), fill=PALETTE["outline"])
+            draw.line((lx + 1, top, lx + 1, foot_y - 2), fill=LEG)
+        draw.rectangle((lx - 1, foot_y - 1, lx + 3, foot_y), fill=PALETTE["outline"])
+        draw.rectangle((lx, foot_y - 1, lx + 2, foot_y - 1), fill=FOOT)
+
+
+def draw_eyes(draw, lx, rx, ey0, ey1, emotion, frame, blink):
+    color = EYE_COLORS.get(emotion, WHITE)
+
+    def bar(x, y0, y1, c=color):
+        draw.rectangle((x, y0, x + 1, y1), fill=c)
+
+    if blink:
+        bar(lx, ey0 + 2, ey0 + 3)
+        bar(rx, ey0 + 2, ey0 + 3)
+        return
+    if emotion in ("normal", "jump"):
+        bar(lx, ey0, ey1)
+        bar(rx, ey0, ey1)
     elif emotion == "alert":
-        eye(left[0], left[1] - 1, 5, 7)
-        eye(right[0], right[1] - 1, 5, 7)
-        draw.line((left[0], left[1] - 2, left[0] + 5, left[1] - 2), fill=PALETTE["yellow"])
-        draw.line((right[0], right[1] - 2, right[0] + 5, right[1] - 2), fill=PALETTE["yellow"])
+        bar(lx, ey0 - 1, ey1)
+        bar(rx, ey0 - 1, ey1)
+        if frame % 2 == 0:
+            draw.point((lx, ey0 - 2), fill=color)
+            draw.point((rx + 1, ey0 - 2), fill=color)
     elif emotion == "danger":
-        for x, _ in (left, right):
-            draw.line((x, eye_y, x + 5, eye_y + 6), fill=PALETTE["red"])
-            draw.line((x + 5, eye_y, x, eye_y + 6), fill=PALETTE["red"])
+        if frame % 2 == 0:
+            bar(lx, ey0, ey1)
+            bar(rx, ey0, ey1)
+        else:
+            bar(lx, ey0 + 2, ey1)
+            bar(rx, ey0 + 2, ey1)
+        draw.point((lx - 1, ey0), fill=color)
+        draw.point((rx + 2, ey0), fill=color)
     elif emotion == "confused":
-        eye(left[0], left[1], 5, 6)
-        draw.line((right[0], right[1] + 1, right[0] + 5, right[1] + 1), fill=white)
-        draw.line((right[0] + 1, right[1] + 4, right[0] + 4, right[1] + 4), fill=white)
-        draw.line((left[0], left[1] - 2, left[0] + 4, left[1] - 3), fill=PALETTE["orange"])
-        draw.line((right[0], right[1] - 3, right[0] + 5, right[1] - 2), fill=PALETTE["orange"])
+        if frame < 2:
+            bar(lx, ey0, ey1)
+            bar(rx, ey0 + 3, ey1)
+        else:
+            bar(lx, ey0 + 3, ey1)
+            bar(rx, ey0, ey1)
     elif emotion == "success":
-        closed(left[0], left[1], True)
-        closed(right[0], right[1], True)
-        draw.rectangle((left[0] - 1, left[1] + 7, left[0] + 1, left[1] + 8), fill=PALETTE["pink"])
-        draw.rectangle((right[0] + 4, right[1] + 7, right[0] + 6, right[1] + 8), fill=PALETTE["pink"])
+        y0 = ey0 + 1 - (1 if frame in (1, 2) else 0)
+        bar(lx, y0, y0 + 2)
+        bar(rx, y0, y0 + 2)
+        for px in (lx - 1, lx + 2, rx - 1, rx + 2):
+            draw.point((px, y0 + 3), fill=color)
     elif emotion == "processing":
-        color = PALETTE["blue"] if frame % 2 == 0 else PALETTE["cyan"]
-        eye(left[0], left[1], 5, 6)
-        eye(right[0], right[1], 5, 6)
-        for i in range(3):
-            if i == frame % 3:
-                draw.rectangle((14 + i * 2, hy + 17, 15 + i * 2, hy + 18), fill=color)
-    elif emotion in ("hit", "death"):
-        for x, _ in (left, right):
-            draw.line((x, eye_y, x + 5, eye_y + 6), fill=PALETTE["red"])
-            draw.line((x + 5, eye_y, x, eye_y + 6), fill=PALETTE["red"])
-    elif emotion == "jump":
-        eye(left[0], left[1] - 1, 5, 6, py=-1)
-        eye(right[0], right[1] - 1, 5, 6, py=-1)
-    else:
-        eye(left[0], left[1])
-        eye(right[0], right[1])
-
-    mouth_y = hy + 15
-    if emotion == "success":
-        draw.arc((12 + hx, mouth_y - 3, 20 + hx, mouth_y + 4), 0, 180, fill=white)
-    elif emotion == "danger":
-        draw.line((13 + hx, mouth_y, 15 + hx, mouth_y + 1, 17 + hx, mouth_y, 19 + hx, mouth_y + 1), fill=PALETTE["red"])
-    elif emotion == "confused":
-        draw.line((13 + hx, mouth_y + 1, 16 + hx, mouth_y - 1, 19 + hx, mouth_y + 1), fill=PALETTE["orange"])
-    elif emotion == "alert":
-        draw.ellipse((14 + hx, mouth_y - 1, 18 + hx, mouth_y + 3), outline=white)
+        bar(lx, ey0, ey1)
+        bar(rx, ey0, ey1)
+        row = ey0 + (frame % 4) * 2
+        if row <= ey1:
+            bar(lx, row, row, SCAN)
+            bar(rx, row, row, SCAN)
     elif emotion == "hit":
-        draw.line((13 + hx, mouth_y + 1, 15 + hx, mouth_y - 1, 17 + hx, mouth_y + 1, 19 + hx, mouth_y - 1), fill=PALETTE["red"])
+        jitter = (0, 1, -1, 0)[frame % 4]
+        bar(lx + jitter, ey0 + 2, ey0 + 3)
+        bar(rx + jitter, ey0 + 2, ey0 + 3)
     elif emotion == "death":
-        draw.line((13 + hx, mouth_y + 1, 19 + hx, mouth_y + 1), fill=PALETTE["red"])
-    elif emotion == "processing":
-        draw.line((14 + hx, mouth_y + 1, 18 + hx, mouth_y + 1), fill=PALETTE["blue"])
-    else:
-        draw.line((14 + hx, mouth_y, 18 + hx, mouth_y), fill=white)
+        if frame == 0:
+            bar(lx, ey0, ey1)
+            bar(rx, ey0, ey1)
+        elif frame == 1:
+            bar(lx, ey0 + 1, ey1 - 1)
+            bar(rx, ey0 + 1, ey1 - 1)
+        else:
+            bar(lx, ey0 + 2, ey0 + 3)
+            bar(rx, ey0 + 2, ey0 + 3)
+
+
+def draw_body(draw, p, emotion, frame):
+    x0 = 9 - p["wd"] + p["ox"]
+    x1 = 22 + p["wd"] + p["ox"]
+    top, bottom = p["top"], p["bottom"]
+    outline_rect(draw, x0, top, x1, bottom, BODY)
+    draw.line((x0 + 1, top + 1, x1 - 1, top + 1), fill=BODY_LIGHT)
+    draw.line((x0 + 1, top + 1, x0 + 1, bottom - 1), fill=BODY_LIGHT)
+    draw.line((x0 + 1, bottom - 1, x1 - 1, bottom - 1), fill=BODY_DARK)
+    draw.line((x1 - 1, top + 1, x1 - 1, bottom - 1), fill=BODY_DARK)
+
+    # Pantalla negra: el rostro del robot.
+    sx0, sx1 = x0 + 2, x1 - 2
+    sy0, sy1 = top + 2, min(top + 12, bottom - 5)
+    outline_rect(draw, sx0, sy0, sx1, sy1, SCREEN)
+    draw.line((sx0 + 1, sy0 + 1, sx1 - 1, sy0 + 1), fill=SCREEN_GLOW)
+
+    # Detalle del chasis bajo la pantalla.
+    seam_y = sy1 + 3
+    if seam_y < bottom - 1:
+        draw.line((x0 + 2, seam_y, x1 - 2, seam_y), fill=BODY_DARK)
+    for vent_y in (seam_y + 2, seam_y + 4):
+        if vent_y < bottom - 1:
+            draw.line((x0 + 3, vent_y, x0 + 6, vent_y), fill=BODY_DARK)
+    accent = ACCENT if emotion in ("normal", "jump") else EYE_COLORS.get(emotion, ACCENT)
+    if bottom - 3 > seam_y:
+        draw.point((x1 - 3, bottom - 3), fill=accent)
+
+    # Barras-ojo centradas en la pantalla, fijas respecto al centro del cuerpo.
+    cx = (sx0 + sx1) // 2
+    lx = cx - 2 + p["eye_dx"]
+    rx = cx + 2 + p["eye_dx"]
+    ey0 = sy0 + 2 + p["eye_dy"]
+    ey1 = ey0 + 5
+    draw_eyes(draw, lx, rx, ey0, ey1, emotion, frame, p["blink"])
+
+
+def draw_lying(draw, frame):
+    outline_rect(draw, 5, 17, 26, 30, BODY)
+    draw.line((6, 18, 25, 18), fill=BODY_LIGHT)
+    draw.line((6, 29, 25, 29), fill=BODY_DARK)
+    outline_rect(draw, 7, 19, 16, 28, SCREEN)
+    draw.line((19, 19, 19, 28), fill=BODY_DARK)
+    dim = (120, 124, 150, 255) if frame == 3 else (70, 74, 100, 255) if frame == 4 else None
+    if dim:
+        draw.rectangle((9, 21, 14, 22), fill=dim)
+        draw.rectangle((9, 25, 14, 26), fill=dim)
+    for ly in (19, 25):
+        draw.rectangle((27, ly, 30, ly + 2), fill=PALETTE["outline"])
+        draw.line((27, ly + 1, 29, ly + 1), fill=LEG)
+        draw.rectangle((30, ly - 1, 31, ly + 3), fill=PALETTE["outline"])
+        draw.point((30, ly + 1), fill=FOOT)
+    if frame >= 4:
+        draw.point((12, 14), fill=(120, 124, 150, 255))
+        draw.point((14, 12), fill=(90, 94, 120, 200))
 
 
 def draw_robot(mode="idle", emotion="normal", frame=0):
     image = new_image()
     draw = ImageDraw.Draw(image)
-    bob = 0
-    oy = 0
-    ox = 0
-    arm_left = 0
-    arm_right = 0
-    leg_left = 0
-    leg_right = 0
-    lift_left = 0
-    lift_right = 0
-    crouch = 0
-
-    if mode == "idle":
-        bob = (0, 0, 1, 1, 0, 0, 1, 1)[frame % 8]
-        arm_left = 1 if frame in (2, 3) else 0
-        arm_right = 1 if frame in (6, 7) else 0
-    elif mode == "walk":
-        bob = (0, -1, 0, 1, 0, -1, 0, 1)[frame % 8]
-        offsets = (-3, -2, 0, 2, 3, 2, 0, -2)
-        leg_left = offsets[frame % 8]
-        leg_right = -offsets[frame % 8]
-        arm_left = -leg_right // 2
-        arm_right = -leg_left // 2
-        lift_left = 1 if frame in (1, 2) else 0
-        lift_right = 1 if frame in (5, 6) else 0
-    elif mode == "jump":
-        if frame == 0:
-            crouch = 2
-            arm_left = 1
-            arm_right = 1
-        elif frame == 1:
-            oy = -1
-            arm_left = -3
-            arm_right = -3
-        elif frame == 2:
-            oy = -2
-            arm_left = -4
-            arm_right = -4
-            leg_left = -1
-            leg_right = 1
-        else:
-            oy = -1
-            arm_left = -2
-            arm_right = -2
-            leg_left = -2
-            leg_right = 2
-    elif mode == "fall":
-        oy = -1 if frame == 0 else 0
-        arm_left = -3 if frame == 0 else -1
-        arm_right = -3 if frame == 0 else -1
-        leg_left = -1
-        leg_right = 1
-    elif mode == "land":
-        oy = (2, 1, 0)[frame % 3]
-        crouch = 2 if frame == 0 else 1 if frame == 1 else 0
-        arm_left = 2
-        arm_right = 2
-        leg_left = -1
-        leg_right = 1
-    elif mode == "hit":
-        ox = (-2, 2, -1, 1)[frame % 4]
-        oy = 1
-        arm_left = 2
-        arm_right = -2
-    elif mode == "death":
-        oy = min(frame, 3)
-        crouch = 2
-        arm_left = 2
-        arm_right = 2
-        leg_left = -2
-        leg_right = 2
-    else:  # emotion sheet
-        bob = (0, 0, 1, 1)[frame % 4]
-        if emotion == "alert":
-            arm_left = -3 if frame % 2 == 0 else -1
-            arm_right = -3 if frame % 2 == 0 else -1
-        elif emotion == "success":
-            oy = -1 if frame in (1, 2) else 0
-            arm_left = -3
-            arm_right = -3
-        elif emotion == "danger":
-            ox = (-1, 1, -1, 1)[frame % 4]
-        elif emotion == "confused":
-            ox = (-1, 0, 1, 0)[frame % 4]
-            arm_right = -2
-        elif emotion == "processing":
-            arm_right = -2 if frame % 2 == 0 else 0
-
-    hx = 4 + ox + (1 if emotion == "confused" and frame % 2 == 0 else 0)
-    hy = max(2, 3 + bob + oy + crouch)
-    torso_top = min(24, 20 + bob + oy + crouch)
-    torso_bottom = min(26, 26 + bob + oy + crouch)
-    if mode == "land":
-        torso_bottom = min(26, torso_bottom + 1)
-    feet_y = 29
-    if mode in ("jump", "fall"):
-        feet_y = 27 if frame >= 2 and mode == "jump" else 28
-    if mode == "death":
-        feet_y = 30
-    feet_y = min(30, feet_y)
-
-    accent = EMOTION_COLORS.get(emotion, PALETTE["cyan"])
-
-    # Antena con movimiento de resorte.
-    antenna_x = 16 + ox
-    antenna_top = max(0, hy - 3)
-    draw.line((antenna_x, hy, antenna_x, antenna_top + 1), fill=PALETTE["outline"])
-    draw.rectangle((antenna_x - 1, antenna_top, antenna_x + 1, antenna_top + 2), fill=accent)
-    if emotion in ("success", "alert") and frame % 2 == 0:
-        draw.point((antenna_x - 2, antenna_top), fill=PALETTE["yellow"])
-        draw.point((antenna_x + 2, antenna_top), fill=PALETTE["yellow"])
-
-    # Brazos detras de la cabeza.
-    outline_rect(draw, 4 + ox, torso_top + 1 + arm_left, 7 + ox, torso_top + 7 + arm_left, PALETTE["body_dark"])
-    outline_rect(draw, 24 + ox, torso_top + 1 + arm_right, 27 + ox, torso_top + 7 + arm_right, PALETTE["body_dark"])
-    draw.rectangle((4 + ox, torso_top + 6 + arm_left, 7 + ox, torso_top + 7 + arm_left), fill=PALETTE["metal"])
-    draw.rectangle((24 + ox, torso_top + 6 + arm_right, 27 + ox, torso_top + 7 + arm_right), fill=PALETTE["metal"])
-
-    # Piernas y botas.
-    left_x = 9 + leg_left + ox
-    right_x = 18 + leg_right + ox
-    outline_rect(draw, left_x, torso_bottom + 1, left_x + 3, feet_y - lift_left, PALETTE["body_dark"])
-    outline_rect(draw, right_x, torso_bottom + 1, right_x + 3, feet_y - lift_right, PALETTE["body_dark"])
-    outline_rect(draw, left_x - 1, feet_y - lift_left, left_x + 4, feet_y + 1 - lift_left, PALETTE["metal"])
-    outline_rect(draw, right_x - 1, feet_y - lift_right, right_x + 4, feet_y + 1 - lift_right, PALETTE["metal"])
-
-    # Torso pequeno: cabeza grande = proporcion caricaturesca.
-    outline_rect(draw, 9 + ox, torso_top, 22 + ox, torso_bottom, PALETTE["body"])
-    draw.rectangle((11 + ox, torso_top + 2, 20 + ox, torso_top + 4), fill=PALETTE["body_dark"])
-    draw.rectangle((14 + ox, torso_top + 2, 17 + ox, torso_top + 4), fill=accent)
-    draw.point((15 + ox, torso_top + 2), fill=PALETTE["white"])
-
-    # Orejas/tornillos laterales.
-    outline_rect(draw, hx - 2, hy + 8, hx + 1, hy + 15, PALETTE["body_dark"])
-    outline_rect(draw, hx + 22, hy + 8, hx + 25, hy + 15, PALETTE["body_dark"])
-    draw.point((hx, hy + 11), fill=PALETTE["metal"])
-    draw.point((hx + 23, hy + 11), fill=PALETTE["metal"])
-
-    # Cabeza grande con esquinas recortadas.
-    outline_poly(draw, [
-        (hx + 2, hy), (hx + 21, hy), (hx + 23, hy + 2),
-        (hx + 23, hy + 17), (hx + 21, hy + 19),
-        (hx + 2, hy + 19), (hx, hy + 17), (hx, hy + 2),
-    ], PALETTE["body_light"])
-    draw.line((hx + 3, hy + 2, hx + 20, hy + 2), fill=PALETTE["metal"])
-    outline_rect(draw, hx + 4, hy + 5, hx + 19, hy + 17, PALETTE["face"])
-    draw.line((hx + 5, hy + 6, hx + 18, hy + 6), fill=PALETTE["face_soft"])
-
-    _face(draw, hx, hy, emotion, frame)
+    p = pose(mode, emotion, frame)
+    if p["lying"]:
+        draw_lying(draw, frame)
+        return image
+    draw_legs(draw, p)
+    draw_body(draw, p, emotion, frame)
     return image
 
 
