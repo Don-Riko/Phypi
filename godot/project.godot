@@ -1,5 +1,11 @@
 ; Engine configuration file.
-; Phy-P1: Dream Protocol - migracion de Phaser 3 a Godot 4 (escritorio)
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
@@ -7,7 +13,7 @@ config_version=5
 config/name="Phy-P1: Dream Protocol"
 config/description="Videojuego educativo 2D de plataformas con mecanicas matematicas. Version de escritorio en Godot 4."
 run/main_scene="res://scenes/boot.tscn"
-config/features=PackedStringArray("4.2", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
@@ -25,7 +31,6 @@ window/size/viewport_height=600
 window/size/window_width_override=800
 window/size/window_height_override=600
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 
 [physics]
 
@@ -33,7 +38,11 @@ window/stretch/aspect="keep"
 
 [rendering]
 
+textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.0392157, 0.0392157, 0.180392, 1)
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/spritefusion/plugin.cfg")

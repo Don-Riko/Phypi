@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://cynolm1ntqiy5"]
 
-[ext_resource type="Script" path="res://scripts/scenes/preload.gd" id="1"]
+[ext_resource type="Script" uid="uid://cfhmoisnkxogn" path="res://scripts/scenes/preload.gd" id="1"]
 
-[node name="Preload" type="Control"]
+[node name="Preload" type="Control" unique_id=1409305694]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
