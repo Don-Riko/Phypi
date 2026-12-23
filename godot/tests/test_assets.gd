@@ -1,24 +1,21 @@
 extends RefCounted
-## Verifica que los assets generados y sus normal maps esten completos.
+## Verifica que los assets generados y sus normal maps esten completos y
+## compartan dimensiones, para que los frames con CanvasTexture coincidan.
 
 var failures: int = 0
 var checks: int = 0
 
 const PLAYER_SHEETS := {
-	"phyp1_idle.png": 8,
-	"phyp1_walk.png": 8,
-	"phyp1_jump.png": 4,
-	"phyp1_fall.png": 2,
-	"phyp1_land.png": 3,
-	"phyp1_hit.png": 4,
-	"phyp1_death.png": 6,
-	"phyp1_normal.png": 4,
-	"phyp1_alert.png": 4,
-	"phyp1_danger.png": 4,
-	"phyp1_confused.png": 4,
-	"phyp1_success.png": 4,
-	"phyp1_processing.png": 4,
+	"phyp1_idle": 8, "phyp1_walk": 8, "phyp1_jump": 4, "phyp1_fall": 2, "phyp1_land": 3,
+	"phyp1_hit": 4, "phyp1_death": 6, "phyp1_normal": 4, "phyp1_alert": 4, "phyp1_danger": 4,
+	"phyp1_confused": 4, "phyp1_success": 4, "phyp1_processing": 4,
 }
+const DRONE_SHEETS := {
+	"drone_arrive": 4, "drone_hover": 4, "drone_hook": 4,
+	"drone_carry": 4, "drone_release": 4, "drone_leave": 4,
+}
+const ENEMY_SHEETS := {"wisp_idle": 4, "crawler_walk": 4}
+const BOSS_SHEETS := {"wizard_idle": 4, "wizard_cast": 4}
 
 const STAGE_LAYERS := [
 	"sky", "stars_far", "clouds_far", "mountains_far", "mountains_near",
@@ -31,44 +28,59 @@ const PROPS := [
 	"dead_tree", "star_plant",
 ]
 
+const TILES := ["platform", "platform_left", "platform_mid", "platform_right", "ground", "magic_platform", "spike"]
+
 
 func run() -> int:
 	failures = 0
 	checks = 0
-	for file in PLAYER_SHEETS:
-		_check_sheet("res://assets/sprites/player/" + file, PLAYER_SHEETS[file])
-		_check_normal("player", file.get_basename())
+	_check_sheets("player", PLAYER_SHEETS, Vector2i(32, 32))
+	_check_sheets("drone", DRONE_SHEETS, Vector2i(48, 40))
+	_check_sheets("enemies", ENEMY_SHEETS, Vector2i(32, 32))
+	_check_sheets("boss", BOSS_SHEETS, Vector2i(32, 48))
 	for layer in STAGE_LAYERS:
-		_check_image("res://assets/sprites/stage/%s.png" % layer)
-		_check_normal("stage", layer)
+		_check_pair("stage", layer)
 	for prop in PROPS:
-		_check_image("res://assets/sprites/objects/%s.png" % prop)
-		_check_normal("objects", prop)
-	for tile in ["platform", "platform_left", "platform_mid", "platform_right", "ground", "magic_platform", "spike"]:
-		_check_image("res://assets/sprites/world/%s.png" % tile)
-		_check_normal("world", tile)
+		_check_pair("objects", prop)
+	for tile in TILES:
+		_check_pair("world", tile)
 	_check_image("res://assets/sprites/lights/radial.png")
 
 	var magic: Dictionary = MagicHillData.get_data()
 	_check(not magic.get("decorations", []).is_empty(), "magic hill tiene decoracion por capas")
+	_check(not magic.get("enemies", []).is_empty(), "magic hill tiene enemigos")
 	for decoration in magic.get("decorations", []):
 		_check(decoration.has("x") and decoration.has("y") and decoration.has("type"), "decoracion con posicion y tipo")
+	for enemy in magic.get("enemies", []):
+		_check(enemy.get("type") in ["crawler", "wisp"], "enemigo con tipo conocido")
+		_check(enemy.get("patrolMin", 0) < enemy.get("patrolMax", 0), "enemigo con rango de patrulla valido")
 	return failures
 
 
-func _check_sheet(path: String, frames: int) -> void:
-	_check(ResourceLoader.exists(path), "sheet existe: " + path)
-	if not ResourceLoader.exists(path):
-		return
-	var texture: Texture2D = load(path)
-	_check(texture != null, "sheet legible: " + path)
-	if texture != null:
-		var image := texture.get_image()
-		_check(image.get_width() == frames * 32 and image.get_height() == 32, "sheet con %d frames 32x32: %s" % [frames, path])
+func _check_sheets(folder: String, sheets: Dictionary, frame_size: Vector2i) -> void:
+	for file in sheets:
+		var path := SpriteAssets.sprite_path(folder, file)
+		var frames: int = sheets[file]
+		_check(ResourceLoader.exists(path), "sheet existe: " + path)
+		if not ResourceLoader.exists(path):
+			continue
+		var texture: Texture2D = load(path)
+		_check(texture != null, "sheet legible: " + path)
+		if texture != null:
+			var expected := Vector2i(frames * frame_size.x, frame_size.y)
+			_check(Vector2i(texture.get_size()) == expected, "sheet %s con %d frames de %s" % [file, frames, frame_size])
+		_check_pair(folder, file)
 
 
-func _check_normal(folder: String, name: String) -> void:
-	_check_image("res://assets/normals/%s/%s_n.png" % [folder, name])
+func _check_pair(folder: String, file: String) -> void:
+	var diffuse_path := SpriteAssets.sprite_path(folder, file)
+	var normal_path := SpriteAssets.normal_path(folder, file)
+	_check_image(diffuse_path)
+	_check_image(normal_path)
+	if ResourceLoader.exists(diffuse_path) and ResourceLoader.exists(normal_path):
+		var diffuse: Texture2D = load(diffuse_path)
+		var normal: Texture2D = load(normal_path)
+		_check(diffuse.get_size() == normal.get_size(), "normal con las mismas dimensiones: " + file)
 
 
 func _check_image(path: String) -> void:

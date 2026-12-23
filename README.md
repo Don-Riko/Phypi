@@ -169,7 +169,7 @@ godot --headless --path godot -s tests/run_tests.gd
 
 Hay presets de exportación para Linux, Windows y macOS. Consulta [`godot/README.md`](./godot/README.md) para ejecutar, exportar y probar, y [`godot/MIGRACION.md`](./godot/MIGRACION.md) para la equivalencia entre Phaser 3 y Godot 4.
 
-La demo incluye robot caricaturesco con animaciones de salto, idle, reacciones y emociones, escenario con parallax por capas y normal maps generados con Sprite Fusion.
+La demo incluye a Phy-P1 con animaciones de salto, idle, reacciones y emociones, un dron aliado con ciclo completo de transporte, enemigos, jefe final, escenario con parallax por capas y normal maps generados con Sprite Fusion.
 
 ---
 

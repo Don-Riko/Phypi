@@ -4,7 +4,7 @@ Migración del juego a **Godot 4.2+** como aplicación de escritorio. La versió
 
 Validado con **Godot 4.8 stable** en Linux:
 
-- 288 pruebas del motor matemático, la notación y los assets.
+- 445 pruebas del motor matemático, la notación y los assets.
 - Las escenas `boot`, `preload`, `game` y `magic_hill` se ejecutan en modo headless sin errores.
 - Smoke test de terminal, diálogos, dron, HUD y cinemáticas.
 - El preset de exportación `Linux/X11` se valida; la generación del ejecutable requiere instalar las plantillas de exportación.
@@ -79,20 +79,29 @@ En macOS el preset no está marcado como ejecutable por defecto. Configura firma
 
 ## Assets por capas y animaciones
 
-La dirección de arte usa pixel art 32x32 para el robot y un escenario dividido en capas:
+La dirección de arte usa pixel art y un escenario dividido en capas:
 
 - `sky`, `stars_far`, `clouds_far`: cielo, estrellas y nubes.
 - `mountains_far`, `mountains_near`, `hills_near`: tres planos de profundidad.
 - `ruins_silhouette`: ruinas y árboles del plano medio.
 - `foreground_mist`, `foreground_grass`: niebla y vegetación delante del jugador.
 
-Cada capa tiene un factor de parallax distinto. Los niveles también incluyen decoración `back`, `game` y `front` definida en `scripts/data/levels/*.gd`.
+Cada capa tiene un factor de parallax distinto. Los niveles también incluyen decoración `back`, `game` y `front` y enemigos definidos en `scripts/data/levels/*.gd`.
 
-El robot caricaturesco tiene cabeza grande, ojos expresivos, antena, brazos cortos y animaciones:
+### Personajes
 
-- `idle` (8 frames), `walk` (8), `jump` (4), `fall` (2) y `land` (3).
-- Reacciones `hit` (4) y `death` (6).
-- Emociones `normal`, `alert`, `danger`, `confused`, `success` y `processing` (4 frames cada una).
+Todos comparten el mismo lenguaje: contorno de 1 px, paleta fría y **barras de luz como ojos**.
+
+| Personaje | Frame | Animaciones |
+|---|---|---|
+| Phy-P1 (jugador) | 32x32 | `idle` 8, `walk` 8, `jump` 4, `fall` 2, `land` 3, `hit` 4, `death` 6 y emociones `normal`, `alert`, `danger`, `confused`, `success`, `processing` (4 c/u) |
+| Dron-X1 (aliado) | 48x40 | `arrive`, `hover`, `hook`, `carry`, `release`, `leave` (4 c/u) |
+| Wisp y Crawler (enemigos) | 32x32 | `wisp_idle`, `crawler_walk` (4 c/u) |
+| Mago (jefe) | 32x48 | `wizard_idle`, `wizard_cast` (4 c/u) |
+
+Phy-P1 conserva su diseño original: un rectángulo alto que es el cuerpo, una pantalla negra como rostro con dos barras de color como ojos, y solo piernas. El dron recorre un ciclo completo: llega, espera, despliega la garra y engancha, transporta, suelta y se retira. Los enemigos patrullan y dañan por contacto; el mago aparece en las cinemáticas.
+
+Los mismos sprites se usan en el menú, los avatares de diálogo y las cinemáticas.
 
 ### Regenerar assets
 
@@ -100,7 +109,15 @@ El robot caricaturesco tiene cabeza grande, ojos expresivos, antena, brazos cort
 python3 godot/tools/generate_assets.py
 ```
 
-Los normal maps se generan con Sprite Fusion Sprite Normals. El plugin instalado en Godot genera imágenes, pero no expone la generación de normales, así que se usa el CLI como respaldo autorizado:
+### Homologar con Sprite Fusion
+
+El plugin de Sprite Fusion está habilitado en el proyecto y genera imágenes y animaciones desde el editor. Los prompts por personaje están en [`tools/spritefusion_prompts.md`](./tools/spritefusion_prompts.md). Para llevar un resultado del plugin al juego:
+
+```bash
+python3 godot/tools/import_spritefusion.py godot/spritefusion/generated/<archivo>.png player/phyp1_idle
+```
+
+Los normal maps se generan con Sprite Fusion Sprite Normals. El plugin no expone esa función, así que se usa el CLI:
 
 ```bash
 # Compilar el CLI una sola vez si no existe.
@@ -114,7 +131,7 @@ python3 godot/tools/configure_normal_imports.py
 godot --headless --path godot --editor --quit
 ```
 
-Los sprites se guardan en `assets/sprites/` y las normales en `assets/normals/`. Las normales usan formato OpenGL y deben conservar `compress/normal_map=1` en sus `.import`.
+Los sprites se guardan en `assets/sprites/` y las normales en `assets/normals/`. Las normales usan formato OpenGL y deben conservar `compress/normal_map=1` en sus `.import`. Las pruebas verifican frames y que cada normal tenga el mismo tamaño que su sprite.
 
 ## Controles
 

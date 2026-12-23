@@ -44,12 +44,14 @@ Convertir Phy-P1 en una aplicación de escritorio sin reescribir la lógica educ
 
 El escenario ya no depende solo de polígonos procedurales. `scripts/scenes/layered_stage.gd` compone siete capas de parallax y `stage_foreground.gd` añade niebla y vegetación frontal. `stage_dressing.gd` coloca props en tres profundidades (`back`, `game`, `front`) usando los datos de cada nivel.
 
-El robot se redibujó en 32x32 con proporciones caricaturescas. `player.gd` carga frames como `CanvasTexture` con su normal map, de modo que la iluminación 2D y los brillos respetan cada pose. Las reacciones y emociones se reproducen en un `AnimatedSprite2D` independiente del movimiento.
+El robot conserva su diseño original (rectángulo alto, pantalla negra, dos barras-ojo y piernas) redibujado en 32x32. `player.gd` carga frames como `CanvasTexture` con su normal map, de modo que la iluminación 2D y los brillos respetan cada pose. Las reacciones y emociones se reproducen en un `AnimatedSprite2D` independiente del movimiento.
+
+Dron, enemigos y jefe usan el mismo pipeline (`SpriteAssets.build_sprite_frames`). El dron tiene una máquina de estados con animaciones de llegada, enganche, transporte, liberación y retirada. Los enemigos son un tipo nuevo de la versión de escritorio: `enemy.gd` patrulla y la escena aplica daño por contacto con el mismo enfriamiento que los pinchos.
 
 ## Validación realizada
 
 ```bash
-# Pruebas del motor y assets (288 comprobaciones)
+# Pruebas del motor y assets (445 comprobaciones)
 godot --headless --path godot -s tests/run_tests.gd
 
 # Escenas principales
