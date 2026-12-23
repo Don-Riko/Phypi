@@ -8,7 +8,8 @@ var ground_y: float = 432.0
 var robot_position: Vector2 = Vector2.ZERO
 var wizard_x: float = -60.0
 var camera_offset: float = 0.0
-var robot_eyes: Color = Color.WHITE
+var robot_emotion: String = "idle"
+var wizard_casting: bool = false
 var hat_lift: float = 0.0
 var aura: float = 0.0
 var drone_visible: bool = false
@@ -23,6 +24,7 @@ var _labels_root: Node
 
 func play(complete_callback: Callable) -> void:
 	on_complete = complete_callback
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	width = get_viewport().get_visible_rect().size.x
 	height = get_viewport().get_visible_rect().size.y
 	ground_y = height * 0.72
@@ -48,7 +50,7 @@ func _run_sequence() -> void:
 	)
 	# 5.5 s: el robot salta y el sombrero se eleva.
 	get_tree().create_timer(5.5).timeout.connect(func():
-		robot_eyes = Color(1.0, 0.2, 0.2)
+		robot_emotion = "danger"
 		var tween := create_tween()
 		tween.set_parallel(true)
 		tween.tween_property(self, "robot_position:y", ground_y - 65.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -61,11 +63,12 @@ func _run_sequence() -> void:
 	)
 	# 7.5 s: reaccion del robot.
 	get_tree().create_timer(7.5).timeout.connect(func():
-		robot_eyes = Color.YELLOW
+		robot_emotion = "alert"
 		_show_text("Phy-P1", "Something changed... Power detected!", "right", 2.5)
 	)
 	# 10 s: el mago se enfurece.
 	get_tree().create_timer(10.0).timeout.connect(func():
+		wizard_casting = true
 		_show_text("Wizard", "NO! The hat chose YOU?! Give it back!", "left", 2.5)
 	)
 	# 12.5 s: protocolo de escape.
@@ -74,14 +77,14 @@ func _run_sequence() -> void:
 	)
 	# 14.5 s: el robot corre hacia la derecha.
 	get_tree().create_timer(14.5).timeout.connect(func():
-		robot_eyes = Color(1.0, 0.2, 0.2)
+		robot_emotion = "danger"
 		var tween := create_tween()
 		tween.tween_property(self, "robot_position:x", width * 2.2, 4.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	)
 	# 18.5 s: precipicio y llamada al dron.
 	get_tree().create_timer(18.5).timeout.connect(func():
 		cliff_visible = true
-		robot_eyes = Color(1.0, 0.533, 0.0)
+		robot_emotion = "confused"
 		_show_text("Phy-P1", "Dead end... Calling ally!\nDrone-X1, respond!", "right", 2.5)
 	)
 	get_tree().create_timer(21.0).timeout.connect(func():
@@ -104,7 +107,7 @@ func _hover_and_escape() -> void:
 		await get_tree().create_timer(0.05).timeout
 		elapsed += 0.05
 		drone_position.y = robot_position.y - 55.0 + sin(elapsed * 12.0) * 3.0
-		robot_eyes = Color(0.267, 0.533, 1.0)
+		robot_emotion = "processing"
 	cave_visible = true
 	drone_carrying = true
 	var tween := create_tween()
@@ -187,11 +190,11 @@ func _draw() -> void:
 	# Robot y sombrero (o robot transportado por el dron).
 	var robot_screen := Vector2(robot_position.x - camera_offset, robot_position.y)
 	if drone_carrying:
-		_draw_robot(drone_position.x, drone_position.y + 55.0, robot_eyes)
+		_draw_robot(drone_position.x, drone_position.y + 55.0, robot_emotion)
 		_draw_hat(drone_position.x, drone_position.y + 27.0)
 		_draw_drone(drone_position)
 	else:
-		_draw_robot(robot_screen.x, robot_screen.y, robot_eyes)
+		_draw_robot(robot_screen.x, robot_screen.y, robot_emotion)
 		_draw_hat(robot_screen.x, robot_screen.y - 28.0 + hat_lift)
 		if drone_visible:
 			_draw_drone(drone_position)
@@ -201,34 +204,36 @@ func _draw() -> void:
 	draw_rect(Rect2(0, height - 40, width, 40), Color.BLACK, true)
 
 
-func _draw_robot(x: float, y: float, eyes: Color) -> void:
-	draw_rect(Rect2(x - 16, y - 16, 32, 32), Color(0.29, 0.29, 0.416), true)
-	draw_rect(Rect2(x - 12, y - 12, 24, 14), Color.BLACK, true)
-	draw_rect(Rect2(x - 8, y - 8, 5, 5), eyes, true)
-	draw_rect(Rect2(x + 3, y - 8, 5, 5), eyes, true)
+func _anim_frame(count: int, fps: float) -> int:
+	return int(Time.get_ticks_msec() * fps / 1000.0) % count
+
+
+func _draw_robot(x: float, y: float, emotion: String) -> void:
+	# Mismo sprite del jugador: idle para calma, hojas de emocion para el resto.
+	var file := "phyp1_idle" if emotion == "idle" else "phyp1_%s" % emotion
+	var count := 8 if emotion == "idle" else 4
+	var sheet: Texture2D = SpriteAssets.load_sheet("player", file)
+	var frame := _anim_frame(count, 8.0)
+	draw_texture_rect_region(sheet, Rect2(x - 16, y - 16, 32, 32), Rect2(frame * 32, 0, 32, 32))
 
 
 func _draw_hat(x: float, y: float) -> void:
-	draw_rect(Rect2(x - 10, y - 18, 20, 18), Color(0.502, 0.188, 0.816), true)
-	draw_rect(Rect2(x - 6, y - 24, 12, 8), Color(0.502, 0.188, 0.816), true)
-	draw_rect(Rect2(x - 14, y, 28, 5), Color(0.376, 0.125, 0.753), true)
-	draw_rect(Rect2(x - 10, y - 3, 20, 3), Color(1.0, 0.8, 0.0), true)
+	var sheet: Texture2D = SpriteAssets.load_sheet("objects", "magic_hat")
+	draw_texture_rect_region(sheet, Rect2(x - 16, y - 24, 32, 32), Rect2(0, 0, 32, 32))
 
 
 func _draw_wizard(x: float) -> void:
-	draw_rect(Rect2(x - 16, ground_y - 54, 32, 54), Color(0.314, 0.125, 0.627), true)
-	draw_rect(Rect2(x - 12, ground_y - 78, 24, 26), Color(0.502, 0.188, 0.816), true)
-	draw_rect(Rect2(x - 8, ground_y - 86, 16, 10), Color(0.502, 0.188, 0.816), true)
-	draw_rect(Rect2(x - 7, ground_y - 44, 5, 5), Color(1.0, 0.133, 0.133), true)
-	draw_rect(Rect2(x + 2, ground_y - 44, 5, 5), Color(1.0, 0.133, 0.133), true)
-	draw_rect(Rect2(x - 12, ground_y - 54, 24, 3), Color(1.0, 0.8, 0.0), true)
+	var file := "wizard_cast" if wizard_casting else "wizard_idle"
+	var sheet: Texture2D = SpriteAssets.load_sheet("boss", file)
+	var frame := _anim_frame(4, 6.0)
+	# Escala x1.5 para que el jefe imponga frente al robot.
+	draw_texture_rect_region(sheet, Rect2(x - 24, ground_y - 72, 48, 72), Rect2(frame * 32, 0, 32, 48))
 
 
-func _draw_drone(position: Vector2) -> void:
-	draw_rect(Rect2(position.x - 24, position.y - 12, 48, 24), Color(0.227, 0.227, 0.353), true)
-	draw_rect(Rect2(position.x - 12, position.y - 8, 24, 14), Color.BLACK, true)
-	draw_rect(Rect2(position.x - 8, position.y - 4, 5, 5), Color(0.0, 1.0, 0.4), true)
-	draw_rect(Rect2(position.x + 3, position.y - 4, 5, 5), Color(0.0, 1.0, 0.4), true)
-	draw_rect(Rect2(position.x - 22, position.y + 12, 4, 6), Color(1.0, 0.533, 0.0, 0.8), true)
-	draw_rect(Rect2(position.x + 18, position.y + 12, 4, 6), Color(1.0, 0.533, 0.0, 0.8), true)
-	draw_line(Vector2(position.x, position.y + 12), Vector2(position.x, position.y + 30), Color(0.533, 0.533, 0.6, 0.7), 2.0)
+func _draw_drone(at: Vector2) -> void:
+	var file := "drone_carry" if drone_carrying else "drone_hover"
+	var sheet: Texture2D = SpriteAssets.load_sheet("drone", file)
+	var frame := _anim_frame(4, 8.0)
+	draw_texture_rect_region(sheet, Rect2(at.x - 24, at.y - 20, 48, 40), Rect2(frame * 48, 0, 48, 40))
+	if drone_carrying:
+		draw_line(Vector2(at.x, at.y + 16), Vector2(at.x, at.y + 40), Color(0.55, 0.57, 0.7, 0.85), 2.0)

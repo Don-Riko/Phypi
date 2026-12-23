@@ -59,6 +59,16 @@ const ASSETS := [
 	"res://assets/sprites/objects/dead_tree.png",
 	"res://assets/sprites/objects/star_plant.png",
 	"res://assets/sprites/lights/radial.png",
+	"res://assets/sprites/drone/drone_arrive.png",
+	"res://assets/sprites/drone/drone_hover.png",
+	"res://assets/sprites/drone/drone_hook.png",
+	"res://assets/sprites/drone/drone_carry.png",
+	"res://assets/sprites/drone/drone_release.png",
+	"res://assets/sprites/drone/drone_leave.png",
+	"res://assets/sprites/enemies/wisp_idle.png",
+	"res://assets/sprites/enemies/crawler_walk.png",
+	"res://assets/sprites/boss/wizard_idle.png",
+	"res://assets/sprites/boss/wizard_cast.png",
 ]
 
 const SCENE_PATHS := {

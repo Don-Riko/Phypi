@@ -55,6 +55,7 @@ func play(player: CharacterBody2D, complete_callback: Callable) -> void:
 		_wizard_text.text = "\"HEY! THAT DOES NOT BELONG TO YOU!\""
 		_shake_camera(0.008)
 		_player.set_emotion(_player.EmotionalState.DANGER)
+		_spawn_wizard(width, height)
 	)
 	get_tree().create_timer(10.0).timeout.connect(func():
 		_player.set_emotion(_player.EmotionalState.NORMAL)
@@ -62,6 +63,21 @@ func play(player: CharacterBody2D, complete_callback: Callable) -> void:
 			_on_complete.call()
 		queue_free()
 	)
+
+
+func _spawn_wizard(width: float, height: float) -> void:
+	# El jefe irrumpe desde el borde derecho con su animacion de hechizo.
+	var wizard := AnimatedSprite2D.new()
+	wizard.sprite_frames = SpriteAssets.build_sprite_frames("boss", [
+		{"name": "cast", "file": "wizard_cast", "count": 4, "fps": 6.0, "loop": true},
+	], SpriteAssets.BOSS_FRAME)
+	wizard.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	wizard.scale = Vector2(3, 3)
+	wizard.position = Vector2(width + 80.0, height - 60.0 - 72.0)
+	wizard.play("cast")
+	add_child(wizard)
+	var tween := create_tween()
+	tween.tween_property(wizard, "position:x", width - 110.0, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _shake_camera(amount: float) -> void:

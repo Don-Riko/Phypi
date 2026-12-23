@@ -7,6 +7,7 @@ var selector: Label
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_build_menu()
 
 
@@ -51,15 +52,18 @@ func _build_menu() -> void:
 	queue_redraw()
 
 
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
 func _draw() -> void:
+	# Phy-P1 con su animacion idle, escalado x2 sin suavizado.
 	var width := get_viewport().get_visible_rect().size.x
 	var height := get_viewport().get_visible_rect().size.y
-	var x := width / 2.0
-	var y := height / 2.0 + 130.0
-	draw_rect(Rect2(x - 16, y, 32, 32), Color(0.29, 0.29, 0.416), true)
-	draw_rect(Rect2(x - 12, y + 4, 24, 16), Color.BLACK, true)
-	draw_rect(Rect2(x - 7, y + 9, 5, 5), Color.WHITE, true)
-	draw_rect(Rect2(x + 2, y + 9, 5, 5), Color.WHITE, true)
+	var sheet: Texture2D = SpriteAssets.load_sheet("player", "phyp1_idle")
+	var frame := int(Time.get_ticks_msec() / 125) % 8
+	var dest := Rect2(width / 2.0 - 32, height / 2.0 + 118, 64, 64)
+	draw_texture_rect_region(sheet, dest, Rect2(frame * 32, 0, 32, 32))
 
 
 func _add_menu_item(y: float, text: String, action: Callable) -> void:
